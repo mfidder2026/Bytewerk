@@ -3,7 +3,8 @@
 //
 //  The screen: the task on top, the room (tiles of 2 x 2 characters) on
 //  the left, the program (16 lines) on the right, the counts below it.
-//  The top border shows the puzzle's name (8 sprites), the bottom border
+//  The top border shows the status strip and the puzzle's name (the same
+//  8 sprites twice on PAL), the bottom border
 //  the LED band (see src/bordertest.asm, step 0) with help or the result.
 //
 //  The VM does exactly what tools/vm.py does; tools/vmtest.py checks that
@@ -35,6 +36,9 @@
 .const SPRMSB = [SPRX + 6*48 > 255 ? $40 : 0] | [SPRX + 7*48 > 255 ? $80 : 0]
 .const SPRBAND = $2000          // 8 sprites, pointers $80-$87
 .const SPRTOP  = $2200          // 8 sprites, pointers $88-$8f
+.const SPRSTAT = $3600          // the status strip: 8 sprites, pointers $d8-$df
+.const STATY = 12               // PAL: the status strip (rows 6-15: lines 19-28)
+.const TOPLINE = 29             // PAL: then the same sprites for the name
 .const SPREMPTY = $2400         // an empty sprite (pointer $90): NTSC, after the band
 .const FONT    = $3000
 .const SCREEN  = $0400
@@ -274,6 +278,7 @@ start:  jsr loadGame            // the KERNAL is still on
         sta $d01c               // hires
         jsr topYC
         jsr topPtrs
+        jsr statInit
 
         jsr showTitle
 
@@ -303,6 +308,7 @@ main:   lda frame
         bcs !+
         jsr handleKey
 !:      jsr runLogic
+        jsr statTick
         lda mode
         cmp #ENDM
         bne !+
@@ -767,6 +773,7 @@ setLevel: {
         AddPtr(lp, LV_ITEMS, ip)
         AddPtr(lp, LV_NAME, tp) // the name, centred, into the top sprites
         jsr topName
+        jsr statForce
         jsr music
         jmp resetRoom
 }
@@ -2203,8 +2210,13 @@ irqOn: {
         sta za
         stx zx
         sty zy
-        jsr topPtrs
-        lda #<irqA
+        lda statOn              // the name, or the status strip while the robots run
+        beq !+
+        jsr statPtrs
+        jsr statCols
+        jmp !++
+!:      jsr topPtrs
+!:      lda #<irqA
         sta $fffe
         lda #>irqA
         sta $ffff
@@ -2231,15 +2243,15 @@ done:   lda #0
         sta $d021
         lda #$1b                // 25 rows again
         sta $d011
-        jsr topYC
         lda ntsc                // NTSC: the band's sprites run on to line 34
         bne !+
-        jsr topPtrs
-        lda #<irqA
-        ldx #>irqA
-        ldy #LINEA
+        jsr statYC              // PAL: the status strip, then the name (irqTop)
+        lda #<irqTop
+        ldx #>irqTop
+        ldy #TOPLINE
         bne set
-!:      lda #SPREMPTY/64        // their last rows would show the band's letters again
+!:      jsr topYC
+        lda #SPREMPTY/64        // their last rows would show the band's letters again
     .for (var i = 0; i < 8; i++) {
         sta SCREEN + $3f8 + i
     }
@@ -3229,4 +3241,399 @@ bandHelp:   .text "SPACE: THE NEXT PAGE  -  RUN/STOP: THE TITLE  -  "
             .byte 0
 bandEnd:    .text "ALL THIRTY ROOMS RUN  -  THE MACHINE PLAYS ITS SYMPHONY  -  SPACE: THE TITLE  -  "
             .byte 0
+// =====================================================================
+//  the status strip in the top border: the registers as lamps, the
+//  steps as an energy bar against the par, the medal this run heads for.
+//  PAL: 8 sprites above the name (y STATY; irqTop moves them down to the
+//  name at line TOPLINE). NTSC has no room above the name: there the
+//  strip takes the name's place while the robots run.
+// =====================================================================
+
+// the strip's colours, y and pointers (PAL, after the band)
+statYC: {
+        ldx #7
+!:      txa
+        asl
+        tay
+        lda #STATY
+        sta $d001,y
+        dex
+        bpl !-
+        lda #0
+        sta $d017
+        jsr statCols
+}
+// the sprite pointers: the strip, or nothing
+statPtrs: {
+        ldx #7
+        lda statOn
+        beq off
+!:      txa
+        clc
+        adc #SPRSTAT/64
+        sta SCREEN+$3f8,x
+        dex
+        bpl !-
+        rts
+off:    lda #SPREMPTY/64
+!:      sta SCREEN+$3f8,x
+        dex
+        bpl !-
+        rts
+}
+
+statCols: {
+        ldx #7
+!:      lda statCol,x
+        sta $d027,x
+        dex
+        bpl !-
+        lda statMed
+        sta $d027+6
+        rts
+}
+
+// PAL, line TOPLINE: the strip is done, the same sprites show the name
+irqTop: {
+        sta za
+        stx zx
+        sty zy
+        jsr topYC
+        jsr topPtrs
+        lda #<irqA
+        sta $fffe
+        lda #>irqA
+        sta $ffff
+        lda #LINEA
+        sta $d012
+        asl $d019
+        lda za
+        ldx zx
+        ldy zy
+        rti
+}
+
+// at the start: an empty strip with the medal's shape
+statInit: {
+        ldx #0
+        txa
+!:      sta SPRSTAT,x
+        sta SPRSTAT+$100,x
+        inx
+        bne !-
+        ldy #0
+        ldx #0
+!:      lda medShape,y
+        sta SPRSTAT + 6*64 + 6*3 + 1,x
+        inx
+        inx
+        inx
+        iny
+        cpy #10
+        bne !-
+}
+// a new puzzle: draw everything again
+statForce: {
+        lda #$ff
+        sta lastS+1
+        sta lastBots
+        rts
+}
+
+// every frame: which strip, then what changed
+statTick: {
+        ldx #0
+        lda mode
+        cmp #DONE+1
+        bcs set                 // the card, the title, the help, the end: none
+        ldy ntsc
+        beq on
+        cmp #EDIT               // NTSC: the name while editing
+        beq set
+on:     inx
+set:    stx statOn
+        txa
+        bne !+
+        rts
+!:      jsr statMedal
+        jsr statLamps
+        jmp statBar
+}
+
+// the medal the program heads for: gold, one less above the par of lines, one less above the par of steps
+statMedal: {
+        ldx #0
+        lda mode
+        cmp #DONE
+        bne live
+        lda rstatus
+        cmp #SOLVED
+        bne col                 // failed: none
+live:   jsr totalN
+        ldx #3
+        cmp parL
+        beq !+
+        bcc !+
+        dex
+!:      lda parS
+        cmp rsteps
+        lda parS+1
+        sbc rsteps+1
+        bcs col                 // rsteps <= parS
+        dex
+col:    lda medalCol,x
+        sta statMed
+        rts
+}
+
+// the register of each robot as 8 lamps (bit 7 on the left)
+statLamps: {
+        lda botA
+        cmp lastA
+        bne draw
+        lda botA+1
+        cmp lastA+1
+        bne draw
+        lda nbots
+        cmp lastBots
+        bne draw
+        rts
+draw:   lda botA
+        sta lastA
+        lda botA+1
+        sta lastA+1
+        lda nbots
+        sta lastBots
+        lda #0                  // sprites 0-2, rows 6-15: clear
+        ldx #10*3-1
+!:      sta SPRSTAT + 6*3,x
+        sta SPRSTAT + 64 + 6*3,x
+        sta SPRSTAT + 128 + 6*3,x
+        dex
+        bpl !-
+        lda nbots
+        cmp #2
+        beq two
+        ldx #9*3                // one robot: rows 9-12, no letter
+        lda botA
+        ldy #0
+        jmp lampRow
+two:    ldx #6*3                // A: rows 6-9, B: rows 12-15
+        lda botA
+        ldy #1
+        jsr lampRow
+        ldx #12*3
+        lda botA+1
+        ldy #2
+}
+// the lamps of value A from row X/3 (4 rows), letter Y (0 none, 1 A, 2 B) on their left
+lampRow: {
+        sta t0
+        sty t1
+        stx t2
+        ldy #0
+cap:    lda capB,y              // rows 0 and 3: the same, lit or not
+        sta SPRSTAT + 64,x
+        sta SPRSTAT + 128,x
+        sta SPRSTAT + 64 + 9,x
+        sta SPRSTAT + 128 + 9,x
+        inx
+        iny
+        cpy #3
+        bne cap
+        lda t0                  // rows 1 and 2: the high 4 bits in sprite 1
+        lsr
+        lsr
+        lsr
+        lsr
+        jsr times3
+        ldx t2
+        lda midTab,y
+        sta SPRSTAT + 64 + 3,x
+        sta SPRSTAT + 64 + 6,x
+        lda midTab+1,y
+        sta SPRSTAT + 64 + 4,x
+        sta SPRSTAT + 64 + 7,x
+        lda midTab+2,y
+        sta SPRSTAT + 64 + 5,x
+        sta SPRSTAT + 64 + 8,x
+        lda t0                  // ... the low 4 in sprite 2
+        and #15
+        jsr times3
+        lda midTab,y
+        sta SPRSTAT + 128 + 3,x
+        sta SPRSTAT + 128 + 6,x
+        lda midTab+1,y
+        sta SPRSTAT + 128 + 4,x
+        sta SPRSTAT + 128 + 7,x
+        lda midTab+2,y
+        sta SPRSTAT + 128 + 5,x
+        sta SPRSTAT + 128 + 8,x
+        lda t1                  // the letter: sprite 0, its last 8 pixels (the only ones on the screen)
+        beq out
+        asl
+        asl
+        tay
+        lda letters,y
+        sta SPRSTAT + 2,x
+        lda letters+1,y
+        sta SPRSTAT + 5,x
+        lda letters+2,y
+        sta SPRSTAT + 8,x
+        lda letters+3,y
+        sta SPRSTAT + 11,x
+out:    rts
+}
+
+// Y = A * 3 (A < 16)
+times3: {
+        sta t3
+        asl
+        adc t3
+        tay
+        rts
+}
+
+// the energy bar: full at the start, empty at the par of steps (72 pixels in sprites 3-5)
+statBar: {
+        lda rsteps
+        cmp lastS
+        bne draw
+        lda rsteps+1
+        cmp lastS+1
+        bne draw
+        rts
+draw:   lda rsteps+1
+        sta lastS+1
+        lda rsteps
+        sta lastS
+        lda #0                  // used = rsteps * 72 / parS (rsteps < parS < 910)
+        sta t0
+        lda rsteps
+        cmp parS
+        lda rsteps+1
+        sbc parS+1
+        bcs empty
+        lda rsteps
+        sta num
+        lda rsteps+1
+        sta num+1
+        ldx #3
+!:      asl num
+        rol num+1
+        dex
+        bne !-
+        lda num                 // * 8
+        sta t1
+        lda num+1
+        sta t2
+        ldx #3
+!:      asl num
+        rol num+1
+        dex
+        bne !-
+        lda num                 // * 64 + * 8
+        clc
+        adc t1
+        sta num
+        lda num+1
+        adc t2
+        sta num+1
+        ldx #0
+dv:     lda num
+        sec
+        sbc parS
+        tay
+        lda num+1
+        sbc parS+1
+        bcc dd
+        sta num+1
+        sty num
+        inx
+        bne dv
+dd:     lda #72
+        stx t1
+        sec
+        sbc t1
+        sta t0                  // the pixels left
+empty:  lda t0
+        lsr
+        lsr
+        lsr
+        sta t1                  // full bytes
+        ldx #0
+fl:     cpx t1
+        bcs pt
+        lda #$ff
+        sta barB,x
+        inx
+        bne fl
+pt:     cpx #9
+        bcs caps
+        lda t0
+        and #7
+        tay
+        lda leftMask,y
+        sta barB,x
+        inx
+zr:     cpx #9
+        bcs caps
+        lda #0
+        sta barB,x
+        inx
+        bne zr
+caps:   lda barB                // inside the frame, a pixel from its ends
+        and #$3f
+        ora #$80
+        sta barB
+        lda barB+8
+        and #$fc
+        ora #$01
+        sta barB+8
+        ldx #8
+wr:     ldy barOff,x
+        lda barB,x
+    .for (var r = 9; r <= 12; r++) {
+        sta SPRSTAT + 3*64 + r*3,y
+    }
+        lda frameB,x
+        sta SPRSTAT + 3*64 + 8*3,y
+        sta SPRSTAT + 3*64 + 13*3,y
+        lda #$ff
+        sta SPRSTAT + 3*64 + 7*3,y
+        sta SPRSTAT + 3*64 + 14*3,y
+        dex
+        bpl wr
+        rts
+}
+
+statOn:     .byte 0
+statMed:    .byte 11
+lastA:      .byte 0, 0
+lastBots:   .byte $ff
+lastS:      .word $ffff
+barB:       .fill 9, 0
+//                 letter lamps lamps bar: red orange green  medal  -
+statCol:    .byte 1,     7,    7,        2,  8,     13,    11,    0
+barOff:     .fill 9, floor(i/3)*64 + mod(i, 3)
+frameB:     .byte $80, 0, 0, 0, 0, 0, 0, 0, $01
+leftMask:   .byte $00, $80, $c0, $e0, $f0, $f8, $fc, $fe
+// a lamp: 4 pixels in 6, its middle rows lit (XXXX) or not (X..X); bit 7 of the register on the left
+midTab:
+    .for (var n = 0; n < 16; n++) {
+        .var v = 0
+        .for (var i = 0; i < 4; i++) {
+            .eval v = v * 64 + ([[n >> [3 - i]] & 1] == 1 ? %011110 : %010010)
+        }
+        .byte [v >> 16] & 255, [v >> 8] & 255, v & 255
+    }
+capB:       .byte %00110000, %11000011, %00001100
+//          the letters A and B: 3 pixels, 4 rows, at the right of the byte
+letters:    .byte 0, 0, 0, 0
+            .byte %00000100, %00001010, %00001110, %00001010
+            .byte %00001100, %00001110, %00001010, %00001110
+// the medal on its ribbon: 6 pixels in the middle of sprite 6, rows 6-15
+medShape:   .byte %10000100 >> 1 | 0, %01001000 >> 1 | 0
+            .byte %00110000 >> 1, %01111000 >> 1, %01111000 >> 1, %01111000 >> 1
+            .byte %01111000 >> 1, %01111000 >> 1, %01111000 >> 1, %00110000 >> 1
 .errorif * > $d000, "the code runs into the I/O at $d000"

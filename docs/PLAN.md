@@ -55,7 +55,8 @@ puzzle adds its melody to the zone's music.
 | 2 | Music: instructions as notes, the robot in time, a layer after a solution | a puzzle you can hear is right (done: robot notes on the chord, steps on the eighths, the melody as a layer, the music grows) |
 | 3 | Zone 1 complete: graphics, intro picture, 6 puzzles, medals, saving | a playable demo, a first release (done: medals, unlocking, saving on disk tested with a 1541 in VICE; the zone's picture became a card of characters, see below) |
 | 4 | Zones 2-5: new instructions, 24 puzzles, two robots | every puzzle proven solvable (done: 30 puzzles, the two-robot VM in Python and 6502 agree) |
-| 5 | Finish: title, end symphony, help pages, `.d64`, release | the full version (done but the release: `build/bytewerk.d64`) |
+| 5 | Finish: title, end symphony, help pages, `.d64`, release | the full version (done: release 1.0) |
+| 6 | Sprites in the borders: the registers as lamps, an energy bar, the medal | in the top border on PAL and NTSC (done: the status strip; NTSC shows it instead of the name while running) |
 
 ### What changed on the way
 

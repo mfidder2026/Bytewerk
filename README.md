@@ -46,6 +46,14 @@ an end. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
   on the right (`PROGRAM A` / `B` with two robots) with the line that runs next marked, the puzzle's
   number, lines and steps against the par, and the best medal. The puzzle's name is in the top border; the
   LED band in the bottom border shows the zone's help or the result.
+- **The status strip** in the top border, above the name: each robot's register `a` as 8 lamps (bit 7 on
+  the left; `A` and `B` with two robots), the steps as an energy bar that is full at the start and empty at
+  the par of steps, and the medal the program heads for (gold, one less above the par of lines, one less
+  above the par of steps; grey when the run failed). On PAL the same 8 sprites show the strip first and the
+  name below it (an IRQ at line 29 moves them). NTSC has no room above the name: there the strip takes the
+  name's place while the robots run.
+
+  ![the status strip](docs/status_strip.png)
 - **The keys:** `M` MOVE, `L` TURN L, `R` TURN R, `G` GRAB, `D` DROP, `S` IF SEE, `H` IF HOLD, `J` JUMP,
   `A` ADD, `U` SUB, `Z` IF ZERO, `W` WAIT (a letter inserts its instruction at the cursor);
   `+` / `-` change the argument, `DEL` deletes a line, CRSR down / up moves the cursor,
