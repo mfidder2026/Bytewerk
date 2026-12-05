@@ -1,14 +1,78 @@
 # BYTEWERK
 
-A programming puzzle game for the Commodore 64 (work in progress). You are the last technician in a
+A programming puzzle game for the Commodore 64. You are the last technician in a
 silent machine city and bring it back to life by programming small work robots. Every instruction a
 robot runs plays a note, so your program is also music. Written in 6502 assembly for Kick Assembler
 5.x; PAL and NTSC, real C64 and VICE. The plan is in [docs/PLAN.md](docs/PLAN.md).
 
-The intro, a short story without words told in seven scenes, has its own folder:
-[intro/](intro/README.md).
+The intro, a short story without words told in seven scenes (English and Dutch), has its own
+folder: [intro/](intro/README.md).
 
-## Status: step 0, the border test
+## Status: the whole game (steps 3-5)
+
+Thirty puzzles in five zones, one or two robots, medals, progress saved on disk, a title, help pages and
+an end. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
+
+| The title | A zone's card | Two robots (zone 5) |
+|---|---|---|
+| ![title](docs/title.png) | ![card](docs/card.png) | ![two robots](docs/two_robots.png) |
+
+| The sensor hall | Help | The end (NTSC) |
+|---|---|---|
+| ![sensor hall](docs/sensor_hall.png) | ![help](docs/help.png) | ![end](docs/end_ntsc.png) |
+
+- **The zones** ([tools/levels.py](tools/levels.py) `ZONES`), six puzzles each, each with its own walls, colours
+  and music, and a card that says what is new:
+
+  | Zone | Instructions |
+  |---|---|
+  | 1 Loading bay | MOVE, TURN L, TURN R, GRAB, DROP |
+  | 2 Turning engine | + JUMP (loops) |
+  | 3 Sensor hall | + IF SEE, IF HOLD |
+  | 4 Counting room | the sensors are off: + ADD, SUB, IF ZERO |
+  | 5 The machine's heart | everything, + WAIT; two robots, each with its own program |
+
+  The editor only takes the zone's instructions. With two robots `CRSR RIGHT` switches between the
+  programs; the robots take turns, one line each, and block each other; `IF SEE ROBOT` sees the other one.
+- **Medals:** solved is bronze; at most the par of lines or of steps is silver; both is gold (the lines
+  of both programs count). A puzzle opens when the one before it is solved, so one can be skipped. The
+  best medal per puzzle is saved as `BYTEWERK.SAV` on the game's disk when you go on to another puzzle
+  (the KERNAL saves it; the music and the band wait meanwhile) and loaded at the start.
+- **The screens:** the title (the logo in blocks, the zones with a block per puzzle in its medal's
+  colour; `F1` play from the first unsolved puzzle, `F3` three help pages), a card per zone, and after the
+  last puzzle the end: the machine's symphony, every zone's chords and a figure on them, then the title's
+  tune; the zones light up one by one. `RUN/STOP` goes back to the title. Texts: [tools/texts.py](tools/texts.py).
+- **The puzzle screen:** the task on top, the room on the left (tiles of 2 x 2 characters), the program
+  on the right (`PROGRAM A` / `B` with two robots) with the line that runs next marked, the puzzle's
+  number, lines and steps against the par, and the best medal. The puzzle's name is in the top border; the
+  LED band in the bottom border shows the zone's help or the result.
+- **The keys:** `M` MOVE, `L` TURN L, `R` TURN R, `G` GRAB, `D` DROP, `S` IF SEE, `H` IF HOLD, `J` JUMP,
+  `A` ADD, `U` SUB, `Z` IF ZERO, `W` WAIT (a letter inserts its instruction at the cursor);
+  `+` / `-` change the argument, `DEL` deletes a line, CRSR down / up moves the cursor,
+  SHIFT + CLR HOME clears the program, CRSR RIGHT the other robot's program. `F1` run, `F3` fast, `F5` one
+  step, `F7` stop, `N` / `P` the next or previous puzzle, `RUN/STOP` the title.
+- **The VM** ([tools/vm.py](tools/vm.py) describes it): robots with a direction, a crate in their hands
+  and a register `a`; 12 instructions, `IF` skips the next line when it is false. A puzzle is solved
+  when every crate of the goal's kind stands on a lift and no robot holds one; it fails when the
+  programs end first or after 999 steps.
+- **The puzzles** are text files in [levels/](levels/): the zone, a map, the task and reference
+  solutions. `tools/levels.py` proves each one solvable with the Python VM, computes the par (lines and
+  steps) and writes the data for the C64. `tools/solve.py` finds the shortest straight program of a
+  one-robot puzzle (for designing them).
+- **The music** ([tools/music.py](tools/music.py), the intro's player): voices 1 and 2 play the zone's loop
+  on its own chords, in three sections that grow with the puzzles solved in that zone: a calm bass, then
+  kick, bass and arpeggios, then the drive with stabs. Voice 3 is the robot: in RUN it takes a step on
+  every eighth note, and every step sounds on the chord of that bar (MOVE the root, TURN a fifth down or
+  up, GRAB the third, DROP the octave, an IF a high or low tick, a MOVE into a wall a low bump). So a loop
+  becomes a riff, and a typed instruction plays its note. A solved puzzle plays a fanfare, then the
+  program's melody (its first 32 steps) loops with the music, from the start of a bar.
+- **Tests:** `tools/vmtest.py` runs every puzzle's solution, fixed and random programs (two robots in
+  zone 5) on the C64 in VICE and compares the result with the Python VM, crate by crate; it also types
+  every solution with the keyboard queue (and the keys the zone does not have), runs it, and checks the
+  melody, the zone's music section and the gold medal. `tools/savetest.py` plays from the `.d64` with a
+  real 1541 in VICE: it saves twice, lists the disk, starts again and checks the medals and what is open.
+
+## Step 0, the border test (src/bordertest.asm)
 
 All four borders are open:
 
@@ -54,13 +118,22 @@ are already the top of the next picture.
 ## Building and testing
 
 Kick Assembler, Java, VICE and the skills as for Duke64 (`../Duke64/AGENTS.md`, environment
-variables `JAVA_EXE`, `KICKASS_JAR`, `CHECKER`, `VICE`, `C64RUN_DIR`, `PYTHONUTF8=1`).
+variables `JAVA_EXE`, `KICKASS_JAR`, `CHECKER`, `VICE`, `C1541`, `C64RUN_DIR`, `PYTHONUTF8=1`).
 
 ```
-python tools/build.py                                   # build/bytewerk.prg
-python tools/vshot.py build/bytewerk.prg --borders      # PAL screenshot + open border rows
-python tools/vshot.py build/bytewerk.prg --ntsc --borders
-python tools/tune.py pal --p 17-21 --d 56-120/4         # find the delays again
+python tools/build.py                                   # tiles, levels, music, texts: build/bytewerk.prg and .d64
+python tools/vmtest.py                                  # C64 and Python VM agree (VICE); --ntsc
+python tools/savetest.py                                # saving and loading on the .d64 (VICE, 1541); --ntsc
+python tools/solve.py levels/z1_03_turn_around.txt     # the shortest straight program of a puzzle
+python tools/levels.py --show                           # every puzzle's solution step by step
+python tools/build.py --src bordertest                  # step 0: build/bordertest.prg
+python tools/vshot.py build/bordertest.prg --borders    # PAL screenshot + open border rows
+python tools/vshot.py build/bordertest.prg --ntsc --borders
+python tools/tune.py pal --p 17-21 --d 56-120/4         # find the band's delays again
+python tools/vrec.py build/bytewerk.prg --secs 20       # record the sound (WAV) and analyse it
+python tools/build.py --out build/solo :SOLO3=1         # a test build: only voice 3 (the robot) sounds
+python tools/vrec.py build/solo/bytewerk.prg --secs 14 --at "2:> {testCmd} 02" --at "4:> {keyQ} 04" --at "4:> {keyN} 01"
+                                                        # the first puzzle's solution, F1 (RUN), recorded
 ```
 
 `vshot.py --borders` reads the border colour at the left edge of the middle row and prints the

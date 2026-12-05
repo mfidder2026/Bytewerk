@@ -51,11 +51,23 @@ puzzle adds its melody to the zone's music.
 | # | Step | Done when |
 |---|---|---|
 | 0 | Border test: top, bottom and sides open, sprites in them, stable on PAL and NTSC | a demo with an LED band edge to edge, tested in VICE (done) |
-| 1 | VM and editor: enter, run, step through; the Python reference VM | 3 test puzzles; C64 and Python agree |
-| 2 | Music: instructions as notes, the robot in time, a layer after a solution | a puzzle you can hear is right |
-| 3 | Zone 1 complete: graphics, intro picture, 6 puzzles, medals, saving | a playable demo, a first release |
-| 4 | Zones 2-5: new instructions, 24 puzzles, two robots | every puzzle proven solvable |
-| 5 | Finish: title, end symphony, help pages, `.d64`, release | the full version |
+| 1 | VM and editor: enter, run, step through; the Python reference VM | 3 test puzzles; C64 and Python agree (done: 4 puzzles, tools/vmtest.py) |
+| 2 | Music: instructions as notes, the robot in time, a layer after a solution | a puzzle you can hear is right (done: robot notes on the chord, steps on the eighths, the melody as a layer, the music grows) |
+| 3 | Zone 1 complete: graphics, intro picture, 6 puzzles, medals, saving | a playable demo, a first release (done: medals, unlocking, saving on disk tested with a 1541 in VICE; the zone's picture became a card of characters, see below) |
+| 4 | Zones 2-5: new instructions, 24 puzzles, two robots | every puzzle proven solvable (done: 30 puzzles, the two-robot VM in Python and 6502 agree) |
+| 5 | Finish: title, end symphony, help pages, `.d64`, release | the full version (done but the release: `build/bytewerk.d64`) |
+
+### What changed on the way
+
+- The zones' order: the turning engine (loops) comes before the sensor hall (`IF`), since an `IF` is
+  of little use without a loop. The counting room has its sensors off, so its puzzles need the register.
+- `SIGNAL` and `CMP` were left out: `WAIT` and `IF SEE ROBOT` are enough for two robots, `IF ZERO`
+  for counting. Score: lines and steps (no robot count: a puzzle has one or two robots).
+- The zone intros are cards of characters (the zone's wall as a frame, its name, what is new) instead
+  of bitmaps loaded from disk: the game is one file, and only the progress needs the disk.
+- The title is a logo of blocks in characters with the zones and medals under it, not a bitmap.
+- The end symphony plays every zone's chords with a figure on them and then the title's tune; the
+  player's own solutions are not kept, so they are not in it.
 
 ## Risks
 

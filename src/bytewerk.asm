@@ -1,49 +1,98 @@
 // =====================================================================
-//  BYTEWERK - step 0: the border test
+//  BYTEWERK - step 1: the robot VM and the program editor
 //
-//  All four borders open:
-//  - top and bottom: at line 249 the screen goes to 24 rows, so the
-//    bottom border is never switched on (it would be at line 251 with 25
-//    rows, at 247 with 24); after the LED band it goes back to 25 rows
-//  - a strip of 8 sprites in the top border (the title)
-//  - the LED band in the bottom border: 8 x- and y-expanded sprites edge
-//    to edge, with the side borders open on every line of the band
+//  The screen: the task on top, the room (tiles of 2 x 2 characters) on
+//  the left, the program (16 lines) on the right, the counts below it.
+//  The top border shows the puzzle's name (8 sprites), the bottom border
+//  the LED band (see src/bordertest.asm, step 0) with help or the result.
 //
-//  The side borders: in 38 columns the right border starts at x = $14f,
-//  in 40 columns at $158. A switch to 38 columns between the two (cycle
-//  56 on PAL) and back later in the line keeps the border off. In the band
-//  the sprite DMA stops the CPU at the end of every line (it reads the 8
-//  sprites); the CPU goes on at the same cycle every line, so one loop
-//  with a fixed number of cycles hits cycle 56 every time:
-//      dec $d016 (writes at cycles 55 and 56; the next read waits for the
-//      DMA) / sta $d021 / inc $d016 / ... / dec $d016
-//  Only the entry needs a stable start: a double raster IRQ (jitter 0-1
-//  cycle) and a delay. The delays are command line values, so that
-//  tools/tune.py can find them for PAL and NTSC.
+//  The VM does exactly what tools/vm.py does; tools/vmtest.py checks that
+//  in VICE through testCmd (see testHook).
+//
+//  Memory (VIC bank 0): screen $0400, code $0810-$1fff, sprites $2000-$23ff,
+//  characters $3000 (0-127 the ROM font, 128-163 the tiles), data $4000.
 // =====================================================================
 
 .encoding "screencode_upper"
+#import "gen/tiles.asm"
 
-// the delays (tools/tune.py): D before the first line, P in the line loop
+// the band's delays (tools/tune.py): D before the first line, P in the line loop
 .var DPAL  = cmdLineVars.containsKey("DPAL")  ? cmdLineVars.get("DPAL").asNumber()  : 88
 .var PPAL  = cmdLineVars.containsKey("PPAL")  ? cmdLineVars.get("PPAL").asNumber()  : 19
 .var DNTSC = cmdLineVars.containsKey("DNTSC") ? cmdLineVars.get("DNTSC").asNumber() : 89
 .var PNTSC = cmdLineVars.containsKey("PNTSC") ? cmdLineVars.get("PNTSC").asNumber() : 20
 .var SPRX  = cmdLineVars.containsKey("SPRX")  ? cmdLineVars.get("SPRX").asNumber()  : 0
 
-.const LINEA = 249              // 24 rows here (lines 248-250)
+.const LINEA = 249              // 24 rows here: the bottom border stays open
 .const LINEB = 252              // the double IRQ: 252, then 253
 .const BANDY = 255              // the LED band's sprites (y-expanded: 42 lines)
 .const BANDN = 42               // lines in the loop: 254-295 (PAL)
-.const BANDNT = 24              // NTSC: 254-262 and 0-14 (lines 25 and up are the top of the screen)
-.const TOPY  = 34               // the title strip in the top border (letters: lines 40-47)
-.const BANDROW = 1              // the band's letters: sprite rows 1-8 (lines 257-272, NTSC too)
+.const BANDNT = 24              // NTSC: 254-262 and 0-14
+.const TOPY  = 34               // the name strip in the top border (letters: lines 40-47)
+.const LINEON = 35              // NTSC: the band's sprites run on to line 34, the name's pointers after it
+.const BANDROW = 1              // the band's letters: sprite rows 1-8
 
 .const SPRMSB = [SPRX + 6*48 > 255 ? $40 : 0] | [SPRX + 7*48 > 255 ? $80 : 0]
 .const SPRBAND = $2000          // 8 sprites, pointers $80-$87
 .const SPRTOP  = $2200          // 8 sprites, pointers $88-$8f
-.const FONT    = $3000          // the upper case set from the character ROM
+.const SPREMPTY = $2400         // an empty sprite (pointer $90): NTSC, after the band
+.const FONT    = $3000
 .const SCREEN  = $0400
+
+// the VM (tools/vm.py)
+.const MAXSTEPS = 999
+.const RUNNING = 0
+.const SOLVED  = 1
+.const FAILED  = 2
+.const TOOLONG = 3
+
+// the modes of the game
+.const EDIT = 0
+.const RUN  = 1
+.const FAST = 2
+.const STEP = 3
+.const DONE = 4
+.const CARD = 5                 // the zone's card
+.const TITLE = 6
+.const HELP = 7
+.const ENDM = 8                 // the end
+.const LAYERMAX = 32            // the program's melody after a solution: at most 32 eighths (2 bars)
+.const LAYERWAIT = 8            // eighths before it starts (the fanfare)
+.const FASTSTEPS = 3            // steps per frame in FAST
+
+// key codes (CIA 1: row bit of $dc00 * 8 + column bit of $dc01)
+.const K_DEL = 0
+.const K_RIGHT = 2
+.const K_F7 = 3
+.const K_F1 = 4
+.const K_F3 = 5
+.const K_F5 = 6
+.const K_DOWN = 7
+.const K_PLUS = 40
+.const K_MINUS = 43
+.const K_HOME = 51
+.const K_N = 39
+.const K_P = 41
+.const K_SPACE = 60
+.const K_STOP = 63
+.const SHIFT = $80
+
+// the screen layout
+.const PROGROW = 2              // the program: rows 2-17
+.const PROGCOL = 23             // column 23 the marker, 24-39 the line
+.const C_LINE = 15
+.const C_DIM = 11
+.const C_CURSOR = 7
+.const C_PC = 13
+
+// a puzzle's record (tools/levels.py)
+.const LVHEAD = 14
+.const LV_NAME = 14
+.const LV_TASK = 38
+.const LV_GRID = 78
+.const LV_ITEMS = 238
+.const LV_SOLA = 398
+.const LV_SOLB = 430
 
 // zero page
 .label za      = $02
@@ -60,6 +109,41 @@
 .label msgI    = $11
 .label cur     = $12            // 8: the character coming in
 .label tick    = $1a
+.label sp      = $1b            // 2: screen
+.label cp      = $1d            // 2: colour RAM
+.label lp      = $1f            // 2: the level's data
+.label t0      = $21
+.label t1      = $22
+.label t2      = $23
+.label t3      = $24
+.label colr    = $25
+.label num     = $26            // 2
+.label msgP    = $28            // 2: the band's text
+.label op      = $2a
+.label arg     = $2b
+.label ahead   = $2c
+.label gp      = $2d            // 2: the level's grid
+.label ip      = $2f            // 2: the level's items
+.label cx      = $31
+.label jv      = $32            // 2: the jump to an instruction
+.label dirty   = $34
+.label markLine = $35
+.label markCol = $36
+.label key     = $37
+.label snd     = $38            // the robot's last sound (SND_...)
+.label tg      = $39            // isGoal: the item
+.label pp      = $3a            // 2: the program of the robot that runs
+.label amax    = $3c            // argLine: the largest argument
+// the player (intro/src/player.asm)
+.label mpp     = $40
+.label mop     = $42
+.label mfl     = $44
+.label mfh     = $46
+.label mso     = $48
+.label mi      = $49
+.label mv      = $4a
+.label mt      = $4b
+.label hits    = $4c
 
 // a delay of exactly n cycles (n >= 2)
 .macro Delay(n) {
@@ -74,10 +158,45 @@
     }
 }
 
+// dst = src + n (16 bits)
+.macro AddPtr(src, n, dst) {
+        lda src
+        clc
+        adc #<n
+        sta dst
+        lda src+1
+        adc #>n
+        sta dst+1
+}
+
+// sp / cp = row, column
+.macro SetSp(row, column) {
+        lda #<(SCREEN + row*40 + column)
+        sta sp
+        lda #>(SCREEN + row*40 + column)
+        sta sp+1
+        lda #<($d800 + row*40 + column)
+        sta cp
+        lda #>($d800 + row*40 + column)
+        sta cp+1
+}
+
+// n characters of txt at row, column in colour c
+.macro Print(row, column, txt, n, c) {
+        ldx #n-1
+!:      lda txt,x
+        sta SCREEN + row*40 + column,x
+        lda #c
+        sta $d800 + row*40 + column,x
+        dex
+        bpl !-
+}
+
 BasicUpstart2(start)
 
 *=$0810 "Code"
-start:  sei
+start:  jsr loadGame            // the KERNAL is still on
+        sei
         lda #$7f
         sta $dc0d
         sta $dd0d
@@ -103,6 +222,9 @@ start:  sei
         lda #>nmi
         sta $fffb
         jsr ntscCheck
+        lda #$ff                // the music (its section: music)
+        sta curSect
+        jsr music
 
         lda #0
         sta $3fff               // the open border shows this byte: nothing
@@ -112,35 +234,28 @@ start:  sei
         sta tick
         sta bitsLeft
         sta msgI
-        lda #2                  // red border: where it is still closed
-        sta $d020
+        sta dirty
+        sta keyN
+        lda #$ff
+        sta lastKey
         lda #$1b
         sta $d011
         lda #$c8                // 40 columns, no x scroll
         sta $d016
-        lda #$14                // screen $0400, characters $1000 (ROM)
+        lda #$1c                // screen $0400, characters $3000
         sta $d018
-        jsr screenInit
 
-        // sprites: clear, then the title
-        ldx #0
+        ldx #0                  // sprites: clear
         txa
 !:      sta SPRBAND,x
         sta SPRBAND+$100,x
         sta SPRTOP,x
         sta SPRTOP+$100,x
-        inx
-        bne !-
-        lda #<topText
-        sta tp
-        lda #>topText
-        sta tp+1
-        lda #<SPRTOP
-        sta bp
-        lda #>SPRTOP
-        sta bp+1
-        jsr render
-
+        cpx #64
+        bcs !+
+        sta SPREMPTY,x
+!:      inx
+        bne !--
         ldx #0                  // x: 8 sprites of 48 pixels side by side
 !:      txa
         asl
@@ -157,7 +272,10 @@ start:  sei
         sta $d015
         lda #0
         sta $d01c               // hires
-        jsr topSprites
+        jsr topYC
+        jsr topPtrs
+
+        jsr showTitle
 
         lda #<irqA
         sta $fffe
@@ -178,8 +296,33 @@ main:   lda frame
         jsr scroll
         lda tick                // the colour bars move every other frame
         and #1
-        bne main
-        ldx #BANDN-1            // rotate the colours of the band
+        bne !+
+        jsr rotate
+!:      jsr keyScan
+        jsr getKey
+        bcs !+
+        jsr handleKey
+!:      jsr runLogic
+        lda mode
+        cmp #ENDM
+        bne !+
+        jsr endTick
+!:
+        lda dirty
+        beq !+
+        lda #0
+        sta dirty
+        jsr drawRoom
+        jsr drawProg
+        jsr drawStatus
+!:      jsr testHook
+        jmp main
+
+nmi:    rti
+
+// rotate the colours of the band
+rotate: {
+        ldx #BANDN-1
         lda bandCol+BANDN-1
         pha
 !:      lda bandCol-1,x
@@ -188,11 +331,1820 @@ main:   lda frame
         bne !-
         pla
         sta bandCol
-        jmp main
+        rts
+}
 
-nmi:    rti
+// =====================================================================
+//  the VM: one step (tools/vm.py, VM.step)
+// =====================================================================
+vmStep: {
+        lda rstatus
+        beq !+
+        rts
+!:      lda rsteps              // the first step: the programs' lengths
+        ora rsteps+1
+        bne !+
+        jsr progLens
+!:      ldx nbots               // the next robot whose program has not ended (tools/vm.py, step)
+        ldy rcur
+find:   lda botPc,y
+        cmp botN,y
+        bcc found
+        iny
+        cpy nbots
+        bcc !+
+        ldy #0
+!:      dex
+        bne find
+        lda #FAILED
+        sta rstatus
+        rts
+found:  sty rbot
+        iny                     // the next turn
+        cpy nbots
+        bcc !+
+        ldy #0
+!:      sty rcur
+        ldy rbot                // its state into rpos ... rpc
+        lda botPos,y
+        sta rpos
+        lda botDir,y
+        sta rdir
+        lda botHold,y
+        sta rhold
+        lda botA,y
+        sta ra
+        lda botPc,y
+        sta rpc
+        lda #$ff                // the other robot: an obstacle
+        sta otherPos
+        lda nbots
+        cmp #2
+        bne !+
+        tya
+        eor #1
+        tax
+        lda botPos,x
+        sta otherPos
+!:      jsr progPtr
+        lda rpc
+        asl
+        tay
+        lda (pp),y
+        sta op
+        iny
+        lda (pp),y
+        sta arg
+        inc rpc
+        lda #SND_NONE
+        sta snd
+        ldx rdir
+        lda rpos
+        clc
+        adc delta,x
+        sta ahead
+        ldx op
+        lda opL,x
+        sta jv
+        lda opH,x
+        sta jv+1
+        jmp (jv)
+}
+
+// pp = the program of robot rbot: prog when the editor has it, else progAlt
+progPtr: {
+        lda #<prog
+        ldx #>prog
+        ldy rbot
+        cpy edBot
+        beq !+
+        lda #<progAlt
+        ldx #>progAlt
+!:      sta pp
+        stx pp+1
+        rts
+}
+
+// botN = the lines of each robot's program
+progLens: {
+        lda #1
+        sta rbot
+        jsr lenOf
+        sta botN+1
+        lda #0
+        sta rbot
+        jsr lenOf
+        sta botN
+        rts
+}
+
+// A = the lines of robot rbot's program, before the first END
+lenOf: {
+        jsr progPtr
+        ldy #0
+!:      lda (pp),y
+        beq d
+        iny
+        iny
+        cpy #32
+        bne !-
+d:      tya
+        lsr
+        rts
+}
+
+// after every instruction: its robot's state back, count, then solved or too long
+stepEnd: {
+        ldy rbot
+        lda rpos
+        sta botPos,y
+        lda rdir
+        sta botDir,y
+        lda rhold
+        sta botHold,y
+        lda ra
+        sta botA,y
+        lda rpc
+        sta botPc,y
+        inc rsteps
+        bne !+
+        inc rsteps+1
+!:      jsr solved
+        bcc ns
+        lda #SOLVED
+        sta rstatus
+        rts
+ns:     lda rsteps+1
+        cmp #>MAXSTEPS
+        bcc out
+        bne tl
+        lda rsteps
+        cmp #<MAXSTEPS
+        bcc out
+tl:     lda #TOOLONG
+        sta rstatus
+out:    rts
+}
+
+// every instruction sets snd: the robot's sound (SND_..., tools/music.py)
+opMove: {
+        ldx ahead
+        cpx otherPos
+        beq bump
+        lda grid,x
+        cmp #1
+        beq bump
+        lda items,x
+        bne bump
+        stx rpos
+        lda #SND_MOVE
+        bne !+
+bump:   lda #SND_BUMP
+!:      sta snd
+        jmp stepEnd
+}
+opTurnL: {
+        lda rdir
+        clc
+        adc #3
+        and #3
+        sta rdir
+        lda #SND_TURNL
+        sta snd
+        jmp stepEnd
+}
+opTurnR: {
+        ldx rdir
+        inx
+        txa
+        and #3
+        sta rdir
+        lda #SND_TURNR
+        sta snd
+        jmp stepEnd
+}
+opGrab: {
+        lda #SND_BUMP
+        sta snd
+        lda rhold
+        bne !+
+        ldx ahead
+        lda items,x
+        beq !+
+        sta rhold
+        lda #0
+        sta items,x
+        lda #SND_GRAB
+        sta snd
+!:      jmp stepEnd
+}
+opDrop: {
+        lda #SND_BUMP
+        sta snd
+        lda rhold
+        beq !+
+        ldx ahead
+        cpx otherPos
+        beq !+
+        lda grid,x
+        cmp #1
+        beq !+
+        lda items,x
+        bne !+
+        lda rhold
+        sta items,x
+        lda #0
+        sta rhold
+        lda #SND_DROP
+        sta snd
+!:      jmp stepEnd
+}
+opIfSee: {
+        jsr see
+        jmp ifEnd
+}
+opIfHold: {
+        jsr holds
+        jmp ifEnd
+}
+opIfZero: {
+        clc
+        lda ra
+        bne !+
+        sec                     // a is 0: true
+!:
+}
+// carry: the condition is true; false skips the next line
+ifEnd: {
+        lda #SND_YES
+        bcs !+
+        inc rpc
+        lda #SND_NO
+!:      sta snd
+        jmp stepEnd
+}
+opJump: {
+        lda arg
+        sta rpc
+        jmp stepEnd
+}
+opAdd: {
+        lda ra
+        clc
+        adc arg
+        sta ra
+        lda #SND_ADD
+        sta snd
+        jmp stepEnd
+}
+opSub: {
+        lda ra
+        sec
+        sbc arg
+        sta ra
+        lda #SND_SUB
+        sta snd
+        jmp stepEnd
+}
+opWait: jmp stepEnd
+
+// carry = the tile in front is thing arg (0 EMPTY, 1 WALL, 2 CRATE, 3 RED, 4 BLUE, 5 LIFT)
+see: {
+        ldx ahead
+        lda arg
+        bne n1
+        cpx otherPos            // EMPTY: no wall, no crate, no robot
+        beq no
+        lda grid,x
+        cmp #1
+        beq no
+        lda items,x
+        bne no
+        beq yes
+n1:     cmp #1
+        bne n2
+        lda grid,x              // WALL
+        cmp #1
+        beq yes
+        bne no
+n2:     cmp #2
+        bne n5
+        lda items,x             // CRATE
+        bne yes
+        beq no
+n5:     cmp #5
+        bne n6
+        lda grid,x              // LIFT
+        cmp #2
+        beq yes
+        bne no
+n6:     cmp #6
+        bne n3
+        cpx otherPos            // ROBOT
+        beq yes
+        bne no
+n3:     sec                     // RED, BLUE: the item is arg - 2
+        sbc #2
+        cmp items,x
+        beq yes
+no:     clc
+        rts
+yes:    sec
+        rts
+}
+
+// carry = the robot holds thing arg (EMPTY: nothing; WALL and LIFT: never)
+holds: {
+        lda rhold
+        ldx arg
+        bne n1
+        cmp #0
+        beq yes
+        bne no
+n1:     cpx #2
+        bne n3
+        cmp #0
+        bne yes
+        beq no
+n3:     cpx #3
+        bcc no
+        cpx #5
+        bcs no
+        txa
+        sec
+        sbc #2
+        cmp rhold
+        beq yes
+no:     clc
+        rts
+yes:    sec
+        rts
+}
+
+// carry = solved: the robot holds no crate of the goal's kind, and all of them are on a lift
+solved: {
+        ldx nbots
+!:      lda botHold-1,x
+        beq !+
+        jsr isGoal
+        bcs no
+!:      dex
+        bne !--
+chk:    ldx #160
+loop:   lda items-1,x
+        beq next
+        jsr isGoal
+        bcc next
+        lda grid-1,x
+        cmp #2
+        bne no
+next:   dex
+        bne loop
+        sec
+        rts
+no:     clc
+        rts
+}
+
+// carry = item A is of the goal's kind (X and Y stay)
+isGoal: {
+        sta tg
+        lda goal
+        cmp #3
+        beq yes
+        cmp tg
+        beq yes
+        clc
+        rts
+yes:    sec
+        rts
+}
+
+// =====================================================================
+//  the puzzles
+// =====================================================================
+
+// puzzle A (wraps around), its room at the start, an empty program, editing
+newLevel: {
+        jsr setLevel
+        jsr clearProg
+        lda noSave              // (the tests: no card)
+        bne ed
+        lda lvZone              // another zone: its card first
+        cmp cardZone
+        beq ed
+        jmp showCard
+ed:     lda #EDIT
+        jsr setMode
+        jmp drawAll
+}
+
+// puzzle A: its header, pointers, name in the top border, the room at the start
+setLevel: {
+        cmp #NLEVELS
+        bcc !+
+        lda #0
+!:      sta lvl
+        tax
+        lda lvlLo,x
+        sta lp
+        lda lvlHi,x
+        sta lp+1
+        ldy #LVHEAD-1
+!:      lda (lp),y
+        sta lvHead,y
+        dey
+        bpl !-
+        lda #11                 // the room in the middle of columns 0-21 and rows 2-21
+        sec
+        sbc lvW
+        sta ox
+        lda #12
+        sec
+        sbc lvH
+        sta oy
+        AddPtr(lp, LV_GRID, gp)
+        AddPtr(lp, LV_ITEMS, ip)
+        AddPtr(lp, LV_NAME, tp) // the name, centred, into the top sprites
+        jsr topName
+        jsr music
+        jmp resetRoom
+}
+
+// the room and the robot as at the start
+resetRoom: {
+        ldy #0
+!:      lda (gp),y
+        sta grid,y
+        lda (ip),y
+        sta items,y
+        iny
+        cpy #160
+        bne !-
+        lda lvY                 // the robots
+        asl
+        asl
+        asl
+        asl
+        ora lvX
+        sta botPos
+        lda lvDir
+        sta botDir
+        lda lvBY
+        asl
+        asl
+        asl
+        asl
+        ora lvBX
+        sta botPos+1
+        lda lvBDir
+        sta botDir+1
+        lda lvBots
+        sta nbots
+        lda #0
+        ldx #1
+!:      sta botHold,x
+        sta botA,x
+        sta botPc,x
+        dex
+        bpl !-
+        sta rcur
+        sta rsteps
+        sta rsteps+1
+        sta rstatus
+        sta layerN
+        rts
+}
+
+clearProg: {
+        ldx #33
+        lda #0
+!:      sta prog,x
+        sta progAlt,x
+        dex
+        bpl !-
+        sta progN
+        sta cursor
+        sta edBot
+        rts
+}
+
+// the puzzle's reference solution as the program (tests and demos)
+loadSol: {
+        jsr clearProg
+        AddPtr(lp, LV_SOLA, tp)
+        ldy #31
+!:      lda (tp),y
+        sta prog,y
+        dey
+        bpl !-
+        AddPtr(lp, LV_SOLB, tp)
+        ldy #31
+!:      lda (tp),y
+        sta progAlt,y
+        dey
+        bpl !-
+        jmp calcN
+}
+
+// CRSR RIGHT with two robots: the editor switches to the other robot's program
+swapProg: {
+        lda nbots
+        cmp #2
+        bne out
+        ldx #33
+!:      lda prog,x
+        ldy progAlt,x
+        sta progAlt,x
+        tya
+        sta prog,x
+        dex
+        bpl !-
+        lda edBot
+        eor #1
+        sta edBot
+        jsr calcN
+        lda #0
+        sta cursor
+        jmp editDraw
+out:    rts
+}
+
+// A = the lines of both programs
+totalN: {
+        ldx #0
+!:      lda progAlt,x
+        beq d
+        inx
+        inx
+        cpx #32
+        bne !-
+d:      txa
+        lsr
+        clc
+        adc progN
+        rts
+}
+
+// progN = the lines before the first END
+calcN: {
+        ldx #0
+!:      lda prog,x
+        beq d
+        inx
+        inx
+        cpx #32
+        bne !-
+d:      txa
+        lsr
+        sta progN
+        rts
+}
+
+// the X characters at (tp), without the spaces at the end, centred in cbuf (X wide)
+centre: {
+        stx t0
+        lda #32
+!:      dex
+        sta cbuf,x
+        bne !-
+        ldy t0
+!:      dey
+        bmi empty
+        lda (tp),y
+        cmp #32
+        beq !-
+        iny
+        sty t1                  // the length
+        lda t0
+        sec
+        sbc t1
+        lsr
+        tax
+        ldy #0
+!:      lda (tp),y
+        sta cbuf,x
+        inx
+        iny
+        cpy t1
+        bne !-
+empty:  rts
+}
+
+// =====================================================================
+//  modes, keys and the editor
+// =====================================================================
+
+// mode A: the band's text, the program's marker, the counts
+setMode: {
+        sta mode
+        lda #1
+        sta runT
+        jsr modeIdx             // the band's text: from its start when it changes
+        cmp #0
+        bne !+
+        lda lvZone              // editing: the zone's own text
+        clc
+        adc #7
+!:      cmp #SOLVED+3
+        bne !+
+        lda lastMedal           // solved: the medal
+        clc
+        adc #11
+!:      tax
+        lda bandLo,x
+        cmp msgP
+        bne !+
+        lda bandHi,x
+        cmp msgP+1
+        beq same
+!:      lda bandLo,x
+        sta msgP
+        lda bandHi,x
+        sta msgP+1
+        lda #0
+        sta msgI
+same:   jsr drawProg
+        jmp drawStatus
+}
+
+// A = 0-3 the mode, 4-6 done: solved, failed, too long
+modeIdx: {
+        lda mode
+        cmp #DONE
+        bcc !+
+        lda rstatus
+        clc
+        adc #3
+!:      rts
+}
+
+// a key: A = code (+ SHIFT)
+handleKey: {
+        sta key
+        and #$7f
+        tax
+        lda mode
+        cmp #CARD
+        bcc !+
+        jmp menuKey
+!:      cpx #K_N
+        bne !+
+        jmp nextKey
+!:      cpx #K_P
+        bne !+
+        jmp prevKey
+!:      cpx #K_STOP
+        bne !+
+        jsr saveGame
+        jmp showTitle
+!:      cpx #K_F7
+        bne !+
+        jsr saveGame
+        jmp toEdit
+!:      lda mode
+        beq edit
+        cmp #DONE
+        bne running
+        rts
+running:
+        cpx #K_F1
+        bne !+
+        lda #RUN
+        jmp setMode
+!:      cpx #K_F3
+        bne !+
+        lda #FAST
+        jmp setMode
+!:      cpx #K_F5
+        bne out
+        lda #STEP
+        jsr setMode
+        jmp doStep
+out:    rts
+
+edit:   cpx #K_F1
+        bne !+
+        lda #RUN
+        jmp setMode
+!:      cpx #K_F3
+        bne !+
+        lda #FAST
+        jmp setMode
+!:      cpx #K_F5
+        bne !+
+        lda #STEP
+        jsr setMode
+        jmp doStep
+!:      cpx #K_DOWN
+        bne !+
+        lda key
+        bmi up
+        jmp curDown
+up:     jmp curUp
+!:      cpx #K_PLUS
+        bne !+
+        jmp argUp
+!:      cpx #K_MINUS
+        bne !+
+        jmp argDown
+!:      cpx #K_DEL
+        bne !+
+        jmp delLine
+!:      cpx #K_HOME
+        bne !+
+        lda key
+        bpl out
+        jsr clearProg           // SHIFT + CLR HOME: a new program
+        jmp editDraw
+!:      cpx #K_RIGHT
+        bne !+
+        jmp swapProg
+!:      lda lvZone              // an instruction: only those of this zone
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc keyOp,x
+        tay
+        lda zoneOps,y
+        beq out
+        lda keyOp,x
+        beq out
+        jmp insLine
+}
+
+// =====================================================================
+//  the progress on disk (KERNAL)
+// =====================================================================
+.const SETLFS = $ffba
+.const SETNAM = $ffbd
+.const OPEN   = $ffc0
+.const CLOSE  = $ffc3
+.const LOAD   = $ffd5
+.const SAVE   = $ffd8
+
+// at the start, with the KERNAL on: BYTEWERK.SAV into saveBuf (no file, or no mark: nothing solved)
+loadGame: {
+        lda $ba                 // the drive the game came from (8 if none)
+        cmp #8
+        bcs !+
+        lda #8
+!:      sta dev
+        lda #fnLen
+        ldx #<fnName
+        ldy #>fnName
+        jsr SETNAM
+        lda #1
+        ldx dev
+        ldy #0                  // to the address in X, Y
+        jsr SETLFS
+        lda #0
+        ldx #<saveBuf
+        ldy #>saveBuf
+        jsr LOAD
+        bcs bad
+        ldx #2
+!:      lda saveBuf,x
+        cmp mark,x
+        bne bad
+        dex
+        bpl !-
+        rts
+bad:    ldx #2                  // no progress
+!:      lda mark,x
+        sta saveBuf,x
+        dex
+        bpl !-
+        ldx #NLEVELS-1
+        lda #0
+!:      sta medal,x
+        dex
+        bpl !-
+        rts
+}
+
+// a better medal since the last save: the progress to disk; the raster IRQ (music, band) waits meanwhile
+saveGame: {
+        lda saveReq
+        beq out
+        lda noSave
+        bne out
+        lda #0
+        sta saveReq
+        ldx #15
+!:      lda txtSaving,x
+        sta SCREEN + 23*40 + 24,x
+        dex
+        bpl !-
+        sei
+        lda #0
+        sta $d01a
+        sta $d418               // silence
+        lda #$ff
+        sta $d019
+        lda #$36                // the KERNAL on (no IRQ source is on)
+        sta $01
+        lda #scrLen             // scratch the old file
+        ldx #<scrCmd
+        ldy #>scrCmd
+        jsr SETNAM
+        lda #15
+        ldx dev
+        ldy #15
+        jsr SETLFS
+        jsr OPEN
+        lda #15
+        jsr CLOSE
+        lda #fnLen
+        ldx #<fnName
+        ldy #>fnName
+        jsr SETNAM
+        lda #1
+        ldx dev
+        ldy #0
+        jsr SETLFS
+        lda #<saveBuf
+        sta $fb
+        lda #>saveBuf
+        sta $fc
+        lda #$fb
+        ldx #<saveEnd
+        ldy #>saveEnd
+        jsr SAVE
+        sei
+        lda #$35
+        sta $01
+        lda #$1f
+        sta $d418
+        lda #$01
+        sta $d01a
+        asl $d019
+        cli
+        jmp drawStatus
+out:    rts
+}
+
+mark:       .text "BW1"
+.encoding "petscii_upper"       // what the drive reads
+fnName:     .text "BYTEWERK.SAV"
+.label fnLen = * - fnName
+scrCmd:     .text "S0:BYTEWERK.SAV"
+.label scrLen = * - scrCmd
+.encoding "screencode_upper"
+txtSaving:  .text "SAVING ...      "
+
+// carry set: puzzle A is open (solved, or at most one after the first unsolved one); A stays
+isOpen: {
+        sta t0
+        ldx #0
+!:      lda medal,x
+        beq f
+        inx
+        cpx #NLEVELS
+        bne !-
+        lda t0
+        sec
+        rts
+f:      inx
+        cpx t0
+        lda t0
+        rts
+}
+
+// back to the program: the room as at the start
+toEdit: {
+        jsr resetRoom
+        lda #EDIT
+        jsr setMode
+        jmp drawRoom
+}
+
+
+// RUN: a step on every eighth note of the music (2 rows), with its note;
+// FAST: FASTSTEPS steps a frame, the last sound on every eighth; SOLVED: the program's melody
+runLogic: {
+        jsr eighth
+        ror t3                  // bit 7: a new eighth
+        lda mode
+        cmp #RUN
+        bne f
+        bit t3
+        bpl out
+        jsr doStep
+        lda snd
+        jmp robotNote
+f:      cmp #FAST
+        bne d
+    .for (var i = 0; i < FASTSTEPS; i++) {
+        jsr doStep
+    }
+        bit t3
+        bpl out
+        lda lastSnd
+        ldx #0
+        stx lastSnd
+        jmp robotNote
+d:      cmp #DONE
+        bne out
+        bit t3
+        bpl out
+        jmp layerTick
+out:    rts
+}
+
+// carry set: the player has just started an even row (an eighth note)
+eighth: {
+        lda rowN
+        cmp lastRow
+        beq no
+        sta lastRow
+        lsr
+        bcs no
+        sec
+        rts
+no:     clc
+        rts
+}
+
+doStep: {
+        lda #SND_NONE
+        sta snd
+        lda mode
+        cmp #DONE
+        beq out
+        jsr vmStep
+        inc dirty
+        lda snd                 // the program's melody: one sound per step (rests too)
+        beq !+
+        sta lastSnd
+!:      ldx layerN
+        cpx #LAYERMAX
+        bcs !+
+        sta layer,x
+        inc layerN
+!:      lda rstatus
+        beq out
+        cmp #SOLVED
+        bne !+
+        jsr wonLevel
+!:      lda #DONE
+        jmp setMode
+out:    rts
+}
+
+// the puzzle is solved: mark it, the music may grow, a fanfare, then the program's melody as a layer
+wonLevel: {
+        lda #3                  // the medal: gold, one less for each par missed
+        sta lastMedal
+        jsr totalN
+        cmp parL
+        beq !+
+        bcc !+
+        dec lastMedal
+!:      lda rsteps+1
+        cmp parS+1
+        bcc ok
+        bne miss
+        lda rsteps
+        cmp parS
+        bcc ok
+        beq ok
+miss:   dec lastMedal
+ok:     ldx lvl                 // the best one is kept (and saved)
+        lda lastMedal
+        cmp medal,x
+        bcc !+
+        beq !+
+        sta medal,x
+        lda #1
+        sta saveReq
+!:      jsr music
+        lda #SFX_SOLVED
+        jsr sfxRun
+        lda #LAYERWAIT
+        sta layerW
+        lda #0
+        sta layerI
+        rts
+}
+
+// after a solution, on every eighth: the next sound of the program's melody (it starts on a bar)
+layerTick: {
+        lda rstatus
+        cmp #SOLVED
+        bne out
+        lda layerW
+        beq !+
+        dec layerW
+        rts
+!:      ldx layerI
+        bne play
+        lda rowN
+        bne out
+play:   lda layer,x
+        inx
+        cpx layerN
+        bcc !+
+        ldx #0
+!:      stx layerI
+        jmp robotNote
+out:    rts
+}
+
+// the robot's sound A (SND_...) on voice 3: a note on the chord of this bar
+robotNote: {
+        tax
+        beq out
+        lda sbar                // the zone's chord of this bar
+        and #3
+        sta t2
+        lda lvZone
+        asl
+        asl
+        ora t2
+        tay
+        lda chordRoot,y
+        clc
+        adc sndStep,x
+        sta t2
+        lda sndThird,x
+        beq !+
+        lda t2
+        clc
+        adc chordThird,y
+        sta t2
+!:      ldy sndIns,x
+        lda sndGate,x
+        tax
+        lda t2
+        jmp sfxNote
+out:    rts
+}
+
+// the zone's music: its section grows with the puzzles solved in the zone (0; 1-2; 3 and more)
+music: {
+        lda #0
+        sta t0
+        ldx #NLEVELS-1
+!:      lda lvlZone,x
+        cmp lvZone
+        bne n
+        lda medal,x
+        beq n
+        inc t0
+n:      dex
+        bpl !-
+        lda lvZone              // the zone's three sections
+        asl
+        adc lvZone
+        tax
+        lda t0
+        beq st
+        inx
+        cmp #3
+        bcc st
+        inx
+st:     txa
+}
+// section A: start it (unless it plays already)
+playSect: {
+        cmp curSect
+        beq out
+        sta curSect
+        sei
+        jsr mInit
+        cli
+out:    rts
+}
+
+// instruction A at the cursor; the lines below move down
+insLine: {
+        sta op
+        lda progN
+        cmp #16
+        bcs out
+        lda cursor
+        cmp progN
+        bcc !+
+        lda progN
+        sta cursor
+!:      lda cursor
+        asl
+        sta t0
+        ldx #29
+!:      cpx t0
+        bcc ins
+        lda prog,x
+        sta prog+2,x
+        dex
+        bpl !-
+ins:    ldx t0
+        lda op
+        sta prog,x
+        tay
+        lda defArg,y
+        sta prog+1,x
+        lda cursor
+        cmp #15
+        bcs !+
+        inc cursor
+!:      ldx op                  // its sound
+        lda opSnd,x
+        jsr robotNote
+        jsr calcN
+        jmp editDraw
+out:    rts
+}
+
+// delete the line at the cursor (on the empty line after the program: the line above it)
+delLine: {
+        lda cursor
+        cmp progN
+        bcc del
+        beq !+
+        rts
+!:      lda cursor
+        beq out
+        dec cursor
+del:    lda cursor
+        asl
+        tax
+!:      cpx #30                 // (the last line: nothing to move up)
+        bcs z
+        lda prog+2,x
+        sta prog,x
+        inx
+        bne !-
+z:      lda #0
+        sta prog+30
+        sta prog+31
+        jsr calcN
+        lda cursor
+        cmp progN
+        bcc !+
+        lda progN
+        sta cursor
+!:      jmp editDraw
+out:    rts
+}
+
+curDown: {
+        lda cursor
+        cmp progN
+        bcs out
+        cmp #15
+        bcs out
+        inc cursor
+        jmp editDraw
+out:    rts
+}
+
+curUp: {
+        lda cursor
+        beq out
+        dec cursor
+        jmp editDraw
+out:    rts
+}
+
+// the argument of the line at the cursor one up / down (wraps around)
+argUp: {
+        jsr argLine
+        bcs out
+        lda prog+1,x
+        cmp amax
+        bcs wrap
+        adc #1
+        bne st
+wrap:   lda argMin,y
+st:     sta prog+1,x
+        jmp editDraw
+out:    rts
+}
+
+argDown: {
+        jsr argLine
+        bcs out
+        lda prog+1,x
+        cmp argMin,y
+        beq wrap
+        bcc wrap
+        sbc #1
+        jmp st
+wrap:   lda amax
+st:     sta prog+1,x
+        jmp editDraw
+out:    rts
+}
+
+// X = the cursor's line * 2 (on the empty line after the program: the line above it),
+// Y = the kind of its argument; carry set: no argument
+argLine: {
+        lda cursor
+        cmp progN
+        bcc !+
+        tax
+        beq none
+        dex
+        txa
+!:      asl
+        tax
+        ldy prog,x
+        lda argKind,y
+        beq none
+        tay
+        lda argMax,y
+        sta amax
+        cpy #1                  // a thing: ROBOT only with two robots
+        bne !+
+        lda nbots
+        cmp #2
+        beq !+
+        dec amax
+!:      clc
+        rts
+none:   sec
+out:    rts
+}
+
+editDraw: {
+        jsr drawProg
+        jmp drawStatus
+}
 
 // ---------------------------------------------------------------------
+// the keyboard: one new key a frame into keyQ (cursor, +, - and DEL repeat)
+keyScan: {
+        lda #$ff
+        sta $dc02
+        lda #0
+        sta $dc03
+        sta t0                  // SHIFT
+        lda #%11111101          // left SHIFT: row 1, column 7
+        sta $dc00
+        lda $dc01
+        and #$80
+        bne !+
+        lda #SHIFT
+        sta t0
+!:      lda #%10111111          // right SHIFT: row 6, column 4
+        sta $dc00
+        lda $dc01
+        and #$10
+        bne !+
+        lda #SHIFT
+        sta t0
+!:      ldx #0
+row:    lda rowSel,x
+        sta $dc00
+        lda $dc01
+        eor #$ff
+        and rowMask,x
+        bne found
+        inx
+        cpx #8
+        bne row
+        lda #$ff                // no key
+        sta lastKey
+        bne out
+found:  ldy #0
+!:      lsr
+        bcs got
+        iny
+        bne !-
+got:    sty t1
+        txa
+        asl
+        asl
+        asl
+        ora t1
+        cmp lastKey
+        beq held
+        sta lastKey
+        lda #0
+        sta keyCnt
+        lda lastKey
+        ora t0
+        jsr pushKey
+        jmp out
+held:   tax
+        lda rptKey,x
+        beq out
+        inc keyCnt
+        lda keyCnt
+        cmp #20
+        bcc out
+        lda #16
+        sta keyCnt
+        lda lastKey
+        ora t0
+        jsr pushKey
+out:    lda #$ff
+        sta $dc00
+        rts
+}
+
+pushKey: {
+        ldx keyN
+        cpx #16
+        bcs !+
+        sta keyQ,x
+        inc keyN
+!:      rts
+}
+
+// carry clear: A = the next key from keyQ
+getKey: {
+        lda keyN
+        bne !+
+        sec
+        rts
+!:      lda keyQ
+        pha
+        ldx #0
+!:      lda keyQ+1,x
+        sta keyQ,x
+        inx
+        cpx #15
+        bne !-
+        dec keyN
+        pla
+        clc
+        rts
+}
+
+// ---------------------------------------------------------------------
+// tools/vmtest.py: it writes testLvl (and prog), then testCmd, and waits for testDone
+//   1: puzzle testLvl with the program in prog, run to the end (results: rstatus ...)
+//   2: puzzle testLvl with its reference solution, editing
+//   3: puzzle testLvl with an empty program, editing (then keys into keyQ)
+testHook: {
+        lda testCmd
+        bne !+
+        rts
+!:      ldx #0
+        stx testCmd
+        ldx #1
+        stx noSave
+        cmp #1
+        bne c2
+        lda testLvl
+        jsr setLevel
+        jsr calcN
+        lda #STEP
+        sta mode
+!:      jsr vmStep
+        lda rstatus
+        beq !-
+        lda #DONE
+        jsr setMode
+        jsr drawAll
+        jmp fin
+c2:     cmp #2
+        bne c3
+        lda testLvl
+        jsr setLevel
+        jsr loadSol
+        lda #EDIT
+        jsr setMode
+        jsr drawAll
+        jmp fin
+c3:     lda testLvl
+        jsr newLevel
+fin:    lda #1
+        sta testDone
+        rts
+}
+
+// =====================================================================
+//  the screen
+// =====================================================================
+drawAll: {
+        jsr clearScr
+        AddPtr(lp, LV_TASK, tp) // the task, centred
+        ldx #40
+        jsr centre
+        ldx #39
+!:      lda cbuf,x
+        sta SCREEN,x
+        dex
+        bpl !-
+        Print(PROGROW-1, PROGCOL+1, txtProg, 16, C_DIM)
+        Print(19, 24, txtHead, 16, C_DIM)
+        Print(20, 24, txtLines, 5, C_LINE)
+        Print(21, 24, txtSteps, 5, C_LINE)
+        Print(24, 0, txtHelp, 40, C_DIM)
+        Print(18, 24, txtPuzzle, 16, C_DIM)
+        Print(22, 24, txtBest, 5, C_LINE)
+        lda #1
+        sta colr
+        lda #0
+        sta num+1
+        ldx lvl
+        inx
+        stx num
+        SetSp(18, 30)
+        jsr dec3
+        jsr drawRoom
+        jsr drawProg
+        jmp drawStatus
+}
+
+// the room: a tile of 2 x 2 characters per cell
+drawRoom: {
+        lda #0
+        sta t1                  // y
+ly:     lda t1
+        asl
+        clc
+        adc oy
+        tax
+        lda rowLo,x
+        clc
+        adc ox
+        sta sp
+        sta cp
+        lda rowHi,x
+        adc #0
+        sta sp+1
+        clc
+        adc #>($d800-SCREEN)
+        sta cp+1
+        lda t1
+        asl
+        asl
+        asl
+        asl
+        sta t2                  // the cell
+        lda #0
+        sta cx                  // the column: 2 * x
+lx:     ldx t2
+        jsr cellTile
+        sta t3
+        ldy cx
+        sta (sp),y
+        lda colr
+        sta (cp),y
+        iny
+        lda t3
+        clc
+        adc #1
+        sta (sp),y
+        lda colr
+        sta (cp),y
+        tya
+        clc
+        adc #39
+        tay
+        lda t3
+        adc #2
+        sta (sp),y
+        lda colr
+        sta (cp),y
+        iny
+        lda t3
+        clc
+        adc #3
+        sta (sp),y
+        lda colr
+        sta (cp),y
+        inc t2
+        inc cx
+        inc cx
+        lda t2
+        and #15
+        cmp lvW
+        bne lx
+        inc t1
+        lda t1
+        cmp lvH
+        bne ly
+        rts
+}
+
+// cell X: A = its tile's first character, colr = its colour
+cellTile: {
+        cpx botPos              // robot A
+        bne !+
+        ldy botHold
+        lda holdCol,y
+        ldy botDir
+        jmp rob
+!:      lda nbots               // robot B
+        cmp #2
+        bne cell
+        cpx botPos+1
+        bne cell
+        ldy botHold+1
+        lda holdColB,y
+        ldy botDir+1
+rob:    sta colr
+        tya
+        asl
+        asl
+        clc
+        adc #T_ROBOTN
+        rts
+cell:   lda grid,x
+        cmp #1
+        bne !+
+        ldy lvZone              // the zone's wall
+        lda zoneWallCol,y
+        sta colr
+        lda zoneWall,y
+        rts
+!:      ldy items,x
+        beq !+
+        lda holdCol,y           // a crate: the robot's colour when it holds one
+        sta colr
+        lda grid,x
+        beq cr
+        lda #T_CRATEL
+        rts
+cr:     lda #T_CRATE
+        rts
+!:      lda grid,x
+        beq fl
+        lda #7
+        sta colr
+        lda #T_LIFT
+        rts
+fl:     ldy lvZone
+        lda zoneFloorCol,y
+        sta colr
+        lda #T_FLOOR
+        rts
+}
+
+// the program, 16 lines: marker, number, instruction, argument
+drawProg: {
+        lda #32                 // two robots: whose program it is
+        ldx nbots
+        cpx #2
+        bne !+
+        lda edBot
+        clc
+        adc #1                  // A or B
+!:      sta SCREEN + (PROGROW-1)*40 + PROGCOL+1+8
+        lda mode                // the marker: the cursor, or the line that runs next
+        bne !+
+        lda cursor
+        ldx #C_CURSOR
+        bne mk
+!:      ldx edBot
+        lda botPc,x
+        ldx #C_PC
+mk:     sta markLine
+        stx markCol
+        lda #0
+        sta t1
+loop:   ldx #16
+        lda #32
+!:      sta lineBuf,x
+        dex
+        bpl !-
+        lda #C_LINE
+        sta colr
+        lda t1
+        cmp markLine
+        bne nm
+        lda #62                 // >
+        sta lineBuf
+        lda markCol
+        sta colr
+nm:     ldx t1                  // the number, from 01
+        inx
+        txa
+        ldy #1
+        cmp #10
+        bcs !+
+        lda #48
+        sta lineBuf,y
+        iny
+        txa
+!:      jsr putNum
+        lda t1
+        cmp progN
+        bcc txt
+        lda colr                // after the program: only the number, dim
+        cmp #C_LINE
+        bne put
+        lda #C_DIM
+        sta colr
+        jmp put
+txt:    asl
+        tax
+        lda prog,x
+        sta op
+        lda prog+1,x
+        sta arg
+        ldy op
+        lda opOff,y
+        tax
+        ldy #0
+!:      lda opNames,x
+        sta lineBuf+4,y
+        inx
+        iny
+        cpy #7
+        bne !-
+        ldx op
+        lda opLen,x
+        clc
+        adc #5
+        tay                     // where the argument goes
+        lda argKind,x
+        beq put
+        cmp #1
+        bne k2
+        lda arg                 // a thing: 5 characters
+        asl
+        asl
+        clc
+        adc arg
+        tax
+        lda #5
+        sta t2
+!:      lda thingNames,x
+        sta lineBuf,y
+        inx
+        iny
+        dec t2
+        bne !-
+        beq put
+k2:     cmp #2
+        bne k3
+        ldx arg                 // a line: counted from 1
+        inx
+        txa
+        jsr putNum
+        jmp put
+k3:     lda arg                 // a number
+        ora #48
+        sta lineBuf,y
+put:    lda t1
+        clc
+        adc #PROGROW
+        tax
+        lda rowLo,x
+        clc
+        adc #PROGCOL
+        sta sp
+        sta cp
+        lda rowHi,x
+        adc #0
+        sta sp+1
+        clc
+        adc #>($d800-SCREEN)
+        sta cp+1
+        ldy #16
+!:      lda lineBuf,y
+        sta (sp),y
+        lda colr
+        sta (cp),y
+        dey
+        bpl !-
+        inc t1
+        lda t1
+        cmp #16
+        beq !+
+        jmp loop
+!:      rts
+}
+
+// A (1-19) as digits into lineBuf,y (y moves on)
+putNum: {
+        cmp #10
+        bcc !+
+        sbc #10
+        tax
+        lda #49
+        sta lineBuf,y
+        iny
+        txa
+!:      ora #48
+        sta lineBuf,y
+        iny
+        rts
+}
+
+// the counts and the mode
+drawStatus: {
+        lda #1
+        sta colr
+        lda #0
+        sta num+1
+        jsr totalN
+        sta num
+        SetSp(20, 30)
+        jsr dec3
+        lda parL
+        sta num
+        SetSp(20, 35)
+        jsr dec3
+        lda rsteps
+        sta num
+        lda rsteps+1
+        sta num+1
+        SetSp(21, 30)
+        jsr dec3
+        lda parS
+        sta num
+        lda parS+1
+        sta num+1
+        SetSp(21, 35)
+        jsr dec3
+        ldx lvl                 // the best medal
+        ldy medal,x
+        lda medalCol,y
+        sta colr
+        lda r6,y
+        tay
+        ldx #0
+!:      lda medalText,y
+        sta SCREEN + 22*40 + 33,x
+        lda colr
+        sta $d800 + 22*40 + 33,x
+        iny
+        inx
+        cpx #6
+        bne !-
+        jsr modeIdx
+        tay
+        lda modeCol,y
+        sta colr
+        tya
+        asl
+        asl
+        asl
+        asl
+        tay
+        ldx #0
+!:      lda modeText,y
+        sta SCREEN + 23*40 + 24,x
+        lda colr
+        sta $d800 + 23*40 + 24,x
+        iny
+        inx
+        cpx #16
+        bne !-
+        rts
+}
+
+// num (< 1000) as 3 digits at (sp), in colour colr
+dec3: {
+        ldx #0
+h:      lda num
+        sec
+        sbc #100
+        tay
+        lda num+1
+        sbc #0
+        bcc hd
+        sta num+1
+        sty num
+        inx
+        bne h
+hd:     lda #32
+        cpx #0
+        beq !+
+        txa
+        ora #48
+!:      sta lineBuf
+        lda num
+        ldx #0
+!:      cmp #10
+        bcc td
+        sbc #10
+        inx
+        bne !-
+td:     ora #48
+        sta lineBuf+2
+        lda #32
+        cpx #0
+        bne !+
+        ldy lineBuf             // no hundreds and no tens: a space
+        cpy #32
+        beq tt
+!:      txa
+        ora #48
+tt:     sta lineBuf+1
+        ldy #2
+!:      lda lineBuf,y
+        sta (sp),y
+        lda colr
+        sta (cp),y
+        dey
+        bpl !-
+        rts
+}
+
+// =====================================================================
+//  the borders (src/bordertest.asm, step 0)
+// =====================================================================
+
 // line 249: 24 rows (the bottom border stays open), the band's sprites
 irqA: {
         sta za
@@ -200,7 +2152,6 @@ irqA: {
         sty zy
         lda #$13                // 24 rows, screen on, y scroll 3
         sta $d011
-        // unrolled: irqB1 must be set before line 252
         lda #BANDY
     .for (var i = 0; i < 8; i++) {
         sta $d001 + i*2
@@ -228,8 +2179,7 @@ irqA: {
         rti
 }
 
-// line 252: the first half of the double IRQ. The next one comes while
-// the CPU runs NOPs: 0 or 1 cycle late.
+// line 252: the first half of the double IRQ
 irqB1: {
         sta za
         stx zx
@@ -245,13 +2195,33 @@ irqB1: {
         .for (var i = 0; i < 32; i++) {
             nop
         }
-        jmp *                   // (never: the IRQ comes in the NOPs)
+        jmp *
+}
+
+// NTSC, line 35: the name's sprite pointers
+irqOn: {
+        sta za
+        stx zx
+        sty zy
+        jsr topPtrs
+        lda #<irqA
+        sta $fffe
+        lda #>irqA
+        sta $ffff
+        lda #LINEA
+        sta $d012
+        asl $d019
+        jsr mTick               // NTSC: the music here (after the band, line 35 comes too soon for it)
+        lda za
+        ldx zx
+        ldy zy
+        rti
 }
 
 .align $100
-// line 253, 0-1 cycle after its start: the LED band, lines 254-295
+// line 253, 0-1 cycle after its start: the LED band
 irqB2: {
-        txs                     // forget irqB1's interrupted NOPs
+        txs
         lda ntsc
         bne nt
         Band(DPAL, PPAL, BANDN)
@@ -261,15 +2231,29 @@ done:   lda #0
         sta $d021
         lda #$1b                // 25 rows again
         sta $d011
-        jsr topSprites
+        jsr topYC
+        lda ntsc                // NTSC: the band's sprites run on to line 34
+        bne !+
+        jsr topPtrs
         lda #<irqA
-        sta $fffe
-        lda #>irqA
-        sta $ffff
-        lda #LINEA
-        sta $d012
+        ldx #>irqA
+        ldy #LINEA
+        bne set
+!:      lda #SPREMPTY/64        // their last rows would show the band's letters again
+    .for (var i = 0; i < 8; i++) {
+        sta SCREEN + $3f8 + i
+    }
+        lda #<irqOn
+        ldx #>irqOn
+        ldy #LINEON
+set:    sta $fffe
+        stx $ffff
+        sty $d012
         inc frame
-        asl $d019
+        lda ntsc
+        bne !+
+        jsr mTick               // PAL: the music (NTSC: in irqOn)
+!:      asl $d019
         lda za
         ldx zx
         ldy zy
@@ -277,7 +2261,6 @@ done:   lda #0
 }
 .errorif floor(irqB2/256) != floor(*/256), "irqB2 must stay in one page (branch timing)"
 
-// a delay of D cycles, then N lines with the side borders open
 .macro Band(D, P, N) {
         Delay(D)
         ldx #0
@@ -291,8 +2274,8 @@ loop:   lda bandCol,x
         bne loop
 }
 
-// the title strip in the top border
-topSprites: {
+// the name strip in the top border: y, colours, no y-expansion
+topYC: {
         ldx #7
 !:      txa
         asl
@@ -301,10 +2284,6 @@ topSprites: {
         sta $d001,y
         lda topSprCol,x
         sta $d027,x
-        txa
-        clc
-        adc #SPRTOP/64
-        sta SCREEN+$3f8,x
         dex
         bpl !-
         lda #0
@@ -312,17 +2291,27 @@ topSprites: {
         rts
 }
 
-// ---------------------------------------------------------------------
+topPtrs: {
+        ldx #7
+!:      txa
+        clc
+        adc #SPRTOP/64
+        sta SCREEN+$3f8,x
+        dex
+        bpl !-
+        rts
+}
+
 // the LED band: one bit (2 pixels) to the left per frame
 scroll: {
         lda bitsLeft
         bne go
         ldy msgI                // the next character
-        lda message,y
+        lda (msgP),y
         bne !+
         ldy #0
         sty msgI
-        lda message
+        lda (msgP),y
 !:      inc msgI
         jsr fontPtr
         ldy #7
@@ -397,11 +2386,11 @@ row:    txa
 ntscCheck: {
         lda #0
         sta ntsc
-!:      lda $d011               // wait for a line below 256 ...
+!:      lda $d011
         bmi !-
-!:      lda $d011               // ... then for line 256
+!:      lda $d011
         bpl !-
-!:      lda $d012               // count on while bit 8 stays set
+!:      lda $d012
         cmp #$08
         bcs pal
         lda $d011
@@ -410,70 +2399,203 @@ ntscCheck: {
         sta ntsc
 pal:    rts
 }
+.errorif * > SPRBAND, "the code runs into the sprites at $2000"
 
-screenInit: {
-        ldx #0
-!:      lda #$20
-        sta SCREEN,x
-        sta SCREEN+$100,x
-        sta SCREEN+$200,x
-        sta SCREEN+$2e8,x
-        lda #14
-        sta $d800,x
-        sta $d900,x
-        sta $da00,x
-        sta $dae8,x
-        inx
-        bne !-
-        ldx #39
-!:      lda info0,x
-        sta SCREEN+2*40,x
-        lda info1,x
-        sta SCREEN+6*40,x
-        lda info2,x
-        sta SCREEN+8*40,x
-        lda info3,x
-        sta SCREEN+10*40,x
-        lda info4,x
-        sta SCREEN+11*40,x
-        lda #1
-        sta $d800+2*40,x
-        dex
-        bpl !-
-        ldy #0                  // PAL or NTSC
-        lda ntsc
-        beq !+
-        ldy #4
-!:      ldx #0
-!:      lda sysName,y
-        sta SCREEN+22*40+18,x
-        iny
-        inx
-        cpx #4
-        bne !-
-        rts
-}
+// =====================================================================
+*=SPREMPTY+64 "Player"
+#import "../intro/src/player.asm"
+.errorif * > FONT, "the player runs into the characters at $3000"
 
-// ---------------------------------------------------------------------
-sprXL:  .fill 8, <(SPRX + i*48)
-chOffL: .fill 24, <(floor(i/3)*64 + mod(i, 3) + 6*3)
-chOffH: .fill 24, >(floor(i/3)*64 + mod(i, 3) + 6*3)
-r3:     .fill 8, i*3
+// =====================================================================
+*=FONT+$400 "Tiles"
+        Tiles()
+
+// =====================================================================
+*=$4000 "Data"
+
+// the VM's state (tools/vmtest.py reads it through the monitor)
+rstatus:    .byte 0
+rsteps:     .word 0
+rcur:       .byte 0             // the robot whose turn is next
+botPos:     .byte 0, 0          // per robot (A, B): y * 16 + x
+botDir:     .byte 0, 0
+botHold:    .byte 0, 0
+botA:       .byte 0, 0
+botPc:      .byte 0, 0
+botN:       .byte 0, 0          // its program's lines
+nbots:      .byte 1
+edBot:      .byte 0             // the robot whose program the editor has (in prog; the other one in progAlt)
+rpos:       .byte 0             // the robot that runs now: y * 16 + x
+rdir:       .byte 0
+rhold:      .byte 0
+ra:         .byte 0
+rpc:        .byte 0
+rbot:       .byte 0
+otherPos:   .byte 0
+progN:      .byte 0
+prog:       .fill 34, 0         // 16 lines of (op, arg), then an END
+progAlt:    .fill 34, 0
+grid:       .fill 160, 0
+items:      .fill 160, 0
+testCmd:    .byte 0
+testLvl:    .byte 0
+testDone:   .byte 0
+keyQ:       .fill 16, 0
+keyN:       .byte 0
+mode:       .byte 0
+cursor:     .byte 0
+lvl:        .byte 0
+lvHead:     .fill LVHEAD, 0     // w h x y dir goal par lines, par steps, robots, robot B (x y dir), zone
+.label lvW = lvHead
+.label lvH = lvHead+1
+.label lvX = lvHead+2
+.label lvY = lvHead+3
+.label lvDir = lvHead+4
+.label goal = lvHead+5
+.label parL = lvHead+6
+.label parS = lvHead+7
+.label lvBots = lvHead+9
+.label lvBX = lvHead+10
+.label lvBY = lvHead+11
+.label lvBDir = lvHead+12
+.label lvZone = lvHead+13
+ox:         .byte 0
+oy:         .byte 0
+runT:       .byte 0
+lastKey:    .byte 0
+keyCnt:     .byte 0
+lastSnd:    .byte 0
+lastRow:    .byte 0
+layer:      .fill LAYERMAX, 0   // the sounds of the last run, one per step
+layerN:     .byte 0
+layerI:     .byte 0
+layerW:     .byte 0
+// the progress, saved to disk as BYTEWERK.SAV: a mark, then the best medal per puzzle
+saveBuf:    .text "BW1"
+medal:      .fill 32, 0         // (NLEVELS used) 0 none, 1 bronze, 2 silver, 3 gold
+.label saveEnd = medal + NLEVELS
+.errorif NLEVELS != 30, "txtPuzzle says OF 30"
+lastMedal:  .byte 0             // the medal of the last solution: 1 bronze, 2 silver, 3 gold
+saveReq:    .byte 0             // a better medal: save before the next puzzle
+noSave:     .byte 0             // the tests: never save
+dev:        .byte 8             // the drive
+curSect:    .byte $ff
+// the sound of an instruction while typing it
+opSnd:      .byte SND_NONE, SND_MOVE, SND_TURNL, SND_TURNR, SND_GRAB, SND_DROP, SND_YES, SND_YES, SND_NONE
+            .byte SND_ADD, SND_SUB, SND_YES, SND_NONE
+cbuf:       .fill 40, 32
+lineBuf:    .fill 17, 32
+
+delta:      .byte $f0, 1, 16, $ff               // north, east, south, west
+opL:        .byte 0, <opMove, <opTurnL, <opTurnR, <opGrab, <opDrop, <opIfSee, <opIfHold
+            .byte <opJump, <opAdd, <opSub, <opIfZero, <opWait
+opH:        .byte 0, >opMove, >opTurnL, >opTurnR, >opGrab, >opDrop, >opIfSee, >opIfHold
+            .byte >opJump, >opAdd, >opSub, >opIfZero, >opWait
+
+// the instructions: name, its length, the kind of argument (1 thing, 2 line, 3 number), the first argument
+opNames:    .text "MOVE   TURN L TURN R GRAB   DROP   IF SEE IF HOLDJUMP   ADD    SUB    IF ZEROWAIT   "
+opOff:      .fill 13, i == 0 ? 0 : (i-1)*7
+opLen:      .byte 0, 4, 6, 6, 4, 4, 6, 7, 4, 3, 3, 7, 4
+argKind:    .byte 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 3, 0, 0
+defArg:     .byte 0, 0, 0, 0, 0, 0, 2, 2, 0, 1, 1, 0, 0
+argMin:     .byte 0, 0, 0, 1
+argMax:     .byte 0, 6, 15, 9
+thingNames: .text "EMPTYWALL CRATERED  BLUE LIFT ROBOT"
+
+// the keys: an instruction per letter, and which keys repeat
+.var km = Hashtable()
+.eval km.put(36, 1)             // M MOVE
+.eval km.put(42, 2)             // L TURN L
+.eval km.put(17, 3)             // R TURN R
+.eval km.put(26, 4)             // G GRAB
+.eval km.put(18, 5)             // D DROP
+.eval km.put(13, 6)             // S IF SEE
+.eval km.put(29, 7)             // H IF HOLD
+.eval km.put(34, 8)             // J JUMP
+.eval km.put(10, 9)             // A ADD
+.eval km.put(30, 10)            // U SUB
+.eval km.put(12, 11)            // Z IF ZERO
+.eval km.put(9, 12)             // W WAIT
+keyOp:      .fill 64, km.containsKey(i) ? km.get(i) : 0
+rptKey:     .fill 64, (i == K_DEL || i == K_DOWN || i == K_PLUS || i == K_MINUS) ? 1 : 0
+rowSel:     .fill 8, 255 - (1 << i)
+rowMask:    .byte $ff, $7f, $ff, $ff, $ff, $ff, $ef, $ff    // without the SHIFT keys
+
+holdCol:    .byte 1, 10, 14     // the robot (holding nothing, red, blue), the crates
+holdColB:   .byte 13, 10, 14    // robot B
+zoneWall:   .byte T_WALL, T_WALL2, T_WALL3, T_WALL4, T_WALL5    // per zone
+zoneWallCol: .byte 12, 8, 14, 5, 4
+zoneFloorCol: .byte 11, 11, 6, 11, 11
+cardZone:   .byte $ff           // the zone whose card was shown last
+helpPg:     .byte 0
+endBar:     .byte 0
+rowLo:      .fill 25, <(SCREEN + i*40)
+rowHi:      .fill 25, >(SCREEN + i*40)
+sprXL:      .fill 8, <(SPRX + i*48)
+chOffL:     .fill 24, <(floor(i/3)*64 + mod(i, 3) + 6*3)
+chOffH:     .fill 24, >(floor(i/3)*64 + mod(i, 3) + 6*3)
+r3:         .fill 8, i*3
 topSprCol:  .byte 1, 15, 12, 11, 11, 12, 15, 1
 
-topText:
-        .text "    B Y T E W E R K     "
-message:
-        .text "BYTEWERK  -  ALL FOUR BORDERS OPEN  -  STEP 0: THE BORDER TEST  -  "
-        .text "THIS BAND RUNS FROM EDGE TO EDGE, IN THE BOTTOM BORDER  -  "
-        .byte 0
+txtProg:    .text "PROGRAM         "
+txtHead:    .text "      NOW  PAR  "
+txtLines:   .text "LINES"
+txtSteps:   .text "STEPS"
+txtPuzzle:  .text "PUZZLE     OF 30"
+txtBest:    .text "BEST "
+medalText:  .text "  -   BRONZESILVER GOLD "
+medalCol:   .byte 11, 8, 15, 7
+r6:         .byte 0, 6, 12, 18
+txtHelp:    .text "F1 RUN F3 FAST F5 STEP F7 STOP N P LEVEL"
+modeText:   .text "EDIT            "
+            .text "RUNNING         "
+            .text "RUNNING FAST    "
+            .text "STEP BY STEP    "
+            .text "SOLVED!         "
+            .text "NOT SOLVED      "
+            .text "TOO MANY STEPS  "
+modeCol:    .byte 1, 13, 13, 13, 5, 10, 8
 
-info0:  .text "    BYTEWERK  -  STEP 0: BORDER TEST    "
-info1:  .text " TOP BORDER: THE TITLE, 8 SPRITES       "
-info2:  .text " BOTTOM BORDER: THE LED BAND            "
-info3:  .text " SIDE BORDERS OPEN IN THE BAND: THE     "
-info4:  .text " SPRITE DMA KEEPS EVERY LINE IN STEP    "
-sysName: .text "PAL NTSC"
+// the band's texts per mode (modeIdx)
+bandEdit0:  .text "TYPE A PROGRAM:  M MOVE  L TURN LEFT  R TURN RIGHT  G GRAB  D DROP  -  "
+            .text "DEL DELETE  CRSR UP AND DOWN THE LINE  SHIFT CLR A NEW PROGRAM  -  F1 RUN  -  "
+            .byte 0
+bandEdit1:  .text "NEW: J JUMP GOES ON AT ANOTHER LINE, + AND - CHOOSE IT  -  A LOOP DOES THE SAME WORK AGAIN  -  "
+            .text "M MOVE  L TURN LEFT  R TURN RIGHT  G GRAB  D DROP  DEL DELETE  -  "
+            .byte 0
+bandEdit2:  .text "NEW: S IF SEE AND H IF HOLD: WHEN NOT TRUE, THE NEXT LINE IS SKIPPED  -  + AND - CHOOSE WHAT  -  "
+            .text "M MOVE  L R TURN  G GRAB  D DROP  J JUMP  -  "
+            .byte 0
+bandEdit3:  .text "THE SENSORS ARE OFF IN THIS ROOM: COUNT!  A ADD  U SUB  Z IF ZERO SKIPS THE NEXT LINE "
+            .text "WHEN THE COUNT IS NOT 0  -  M MOVE  L R TURN  G GRAB  D DROP  J JUMP  -  "
+            .byte 0
+bandEdit4:  .text "TWO ROBOTS, TWO PROGRAMS: CRSR RIGHT SWITCHES BETWEEN THEM  -  THEY TAKE TURNS, ONE LINE EACH  -  "
+            .text "W WAIT DOES NOTHING  -  EVERY INSTRUCTION WORKS HERE  -  "
+            .byte 0
+bandRun:    .text "THE ROBOT RUNS YOUR PROGRAM  -  F5 STEP  F7 STOP  -  "
+            .byte 0
+bandStep:   .text "F5 THE NEXT STEP  -  F1 RUN  F3 FAST  F7 STOP  -  "
+            .byte 0
+bandSolved: .text "SOLVED!  THE MACHINE HUMS  -  N THE NEXT PUZZLE  F7 BACK TO THE PROGRAM  -  "
+            .byte 0
+bandBronze: .text "SOLVED!  A BRONZE MEDAL  -  AT MOST PAR LINES AND PAR STEPS GIVES GOLD  -  "
+            .text "N THE NEXT PUZZLE  F7 BACK TO THE PROGRAM  -  "
+            .byte 0
+bandSilver: .text "SOLVED!  A SILVER MEDAL  -  ONE PAR MORE AND IT IS GOLD  -  "
+            .text "N THE NEXT PUZZLE  F7 BACK TO THE PROGRAM  -  "
+            .byte 0
+bandGold:   .text "SOLVED!  GOLD!  THE MACHINE HUMS  -  N THE NEXT PUZZLE  F7 BACK TO THE PROGRAM  -  "
+            .byte 0
+bandFailed: .text "THE PROGRAM ENDED BUT THE TASK IS NOT DONE  -  F7 BACK TO THE PROGRAM  -  "
+            .byte 0
+bandLong:   .text "TOO MANY STEPS: DOES THE ROBOT RUN IN A CIRCLE?  -  F7 BACK TO THE PROGRAM  -  "
+            .byte 0
+bandLo:     .byte 0, <bandRun, <bandRun, <bandStep, <bandSolved, <bandFailed, <bandLong
+            .byte <bandEdit0, <bandEdit1, <bandEdit2, <bandEdit3, <bandEdit4
+            .byte <bandBronze, <bandSilver, <bandGold
+bandHi:     .byte 0, >bandRun, >bandRun, >bandStep, >bandSolved, >bandFailed, >bandLong
+            .byte >bandEdit0, >bandEdit1, >bandEdit2, >bandEdit3, >bandEdit4
+            .byte >bandBronze, >bandSilver, >bandGold
 
 .align $100
 bandCol:
@@ -481,3 +2603,630 @@ bandCol:
         .byte 4, 4, 10, 10, 7, 7, 1, 1, 7, 7, 10, 10, 4, 4, 11, 11
         .byte 9, 9, 8, 8, 7, 7, 8, 8, 9, 9
 .errorif * - bandCol != BANDN, "bandCol: one colour per line"
+
+#import "gen/levels.asm"
+#import "gen/music.asm"
+
+#import "gen/texts.asm"
+
+// =====================================================================
+//  around the puzzles: the zone cards, the title, the help, the end
+// =====================================================================
+
+clearScr: {
+        ldx #0
+!:      lda #32
+        sta SCREEN,x
+        sta SCREEN+$100,x
+        sta SCREEN+$200,x
+        sta SCREEN+$2e8,x
+        lda #1
+        sta $d800,x
+        sta $d900,x
+        sta $da00,x
+        sta $dae8,x
+        inx
+        bne !-
+        rts
+}
+
+// sp, cp = row X, column Y (screen and colour RAM)
+rowCol: {
+        tya
+        clc
+        adc rowLo,x
+        sta sp
+        sta cp
+        lda rowHi,x
+        adc #0
+        sta sp+1
+        clc
+        adc #>($d800-SCREEN)
+        sta cp+1
+        rts
+}
+
+// A characters of (tp) at row X, column Y, in colour colr
+printAt: {
+        sta t0
+        jsr rowCol
+        ldy #0
+!:      lda (tp),y
+        sta (sp),y
+        lda colr
+        sta (cp),y
+        iny
+        cpy t0
+        bne !-
+        rts
+}
+
+// tp += A
+addTp: {
+        clc
+        adc tp
+        sta tp
+        bcc !+
+        inc tp+1
+!:      rts
+}
+
+// tile A (2 x 2 characters) at row X, column Y, in colour colr
+putTile: {
+        sta t2
+        jsr rowCol
+        ldy #0
+        jsr two
+        ldy #40
+two:    lda t2
+        sta (sp),y
+        lda colr
+        sta (cp),y
+        iny
+        inc t2
+        lda t2
+        sta (sp),y
+        lda colr
+        sta (cp),y
+        inc t2
+        rts
+}
+
+// tile A all around the screen (rows 1-22), in colour colr
+frameTiles: {
+        sta t3
+        lda #0
+        sta t1
+top:    ldx #1
+        ldy t1
+        lda t3
+        jsr putTile
+        ldx #21
+        ldy t1
+        lda t3
+        jsr putTile
+        lda t1
+        clc
+        adc #2
+        sta t1
+        cmp #40
+        bcc top
+        lda #3
+        sta t1
+side:   ldx t1
+        ldy #0
+        lda t3
+        jsr putTile
+        ldx t1
+        ldy #38
+        lda t3
+        jsr putTile
+        lda t1
+        clc
+        adc #2
+        sta t1
+        cmp #21
+        bcc side
+        rts
+}
+
+// the 24 characters at (tp) (at most 19 used), centred, in the top border
+// (the top border is open at the top only: characters 2-20 of the 24 show, so the name is centred there)
+topName: {
+        lda #32
+        sta cbuf+21
+        sta cbuf+22
+        sta cbuf+23
+        ldx #21
+        jsr centre
+        ldx #22
+!:      lda cbuf-1,x
+        sta cbuf,x
+        dex
+        bne !-
+        lda #32
+        sta cbuf
+        lda #<cbuf
+        sta tp
+        lda #>cbuf
+        sta tp+1
+        lda #<SPRTOP
+        sta bp
+        lda #>SPRTOP
+        sta bp+1
+        jmp render
+}
+
+// the band's text: A low, X high
+setBand: {
+        sta msgP
+        stx msgP+1
+        lda #0
+        sta msgI
+        rts
+}
+
+// N: the next puzzle, if it is open; after the last one, solved: the end
+nextKey: {
+        ldx lvl
+        inx
+        cpx #NLEVELS
+        bcc n
+        lda mode
+        cmp #DONE
+        bne w
+        lda rstatus
+        cmp #SOLVED
+        bne w
+        jsr saveGame
+        jmp showEnd
+w:      ldx #0
+n:      txa
+        jsr isOpen
+        bcc no
+        pha
+        jsr saveGame
+        pla
+        jmp newLevel
+no:     rts
+}
+
+// P: the puzzle before
+prevKey: {
+        lda lvl
+        beq out
+        jsr saveGame
+        lda lvl
+        sec
+        sbc #1
+        jmp newLevel
+out:    rts
+}
+
+// the keys on the card, the title, the help and the end (X = the key)
+menuKey: {
+        lda mode
+        cmp #CARD
+        bne t
+        cpx #K_STOP
+        beq title
+        cpx #K_SPACE
+        beq !+
+        cpx #K_F1
+        bne out
+!:      jmp closeCard
+t:      cmp #TITLE
+        bne h
+        cpx #K_F1
+        beq play
+        cpx #K_SPACE
+        beq play
+        cpx #K_F3
+        bne out
+        lda #0
+        jmp showHelp
+play:   jmp startPlay
+h:      cmp #HELP
+        bne e
+        cpx #K_STOP
+        beq title
+        cpx #K_SPACE
+        beq !+
+        cpx #K_F1
+        bne out
+!:      ldx helpPg
+        inx
+        cpx #NHELP
+        bcs title
+        txa
+        jmp showHelp
+e:      cpx #K_SPACE            // the end
+        beq title
+        cpx #K_STOP
+        bne out
+title:  jmp showTitle
+out:    rts
+}
+
+// F1 on the title: the first unsolved puzzle (all solved: the first)
+startPlay: {
+        ldx #0
+!:      lda medal,x
+        beq f
+        inx
+        cpx #NLEVELS
+        bne !-
+        ldx #0
+f:      txa
+        jmp newLevel
+}
+
+// the zone's card: its wall all around, its name, what is new there
+showCard: {
+        lda lvZone
+        sta cardZone
+        lda #CARD
+        sta mode
+        jsr clearScr
+        ldx lvZone
+        lda zoneWallCol,x
+        sta colr
+        lda zoneWall,x
+        jsr frameTiles
+        lda #<txtZone
+        sta tp
+        lda #>txtZone
+        sta tp+1
+        lda #7
+        sta colr
+        lda #6
+        ldx #5
+        ldy #17
+        jsr printAt
+        lda lvZone
+        clc
+        adc #'1'
+        sta SCREEN + 5*40 + 22
+        ldx lvZone              // its name, centred
+        lda zoneNameLo,x
+        sta tp
+        lda zoneNameHi,x
+        sta tp+1
+        ldx #24
+        jsr centre
+        lda #<cbuf
+        sta tp
+        lda #>cbuf
+        sta tp+1
+        lda #1
+        sta colr
+        lda #24
+        ldx #7
+        ldy #8
+        jsr printAt
+        ldx lvZone
+        lda cardLo,x
+        sta tp
+        lda cardHi,x
+        sta tp+1
+        lda #15
+        sta colr
+        lda #10
+        sta t1
+!:      lda #CARDW
+        ldx t1
+        ldy #3
+        jsr printAt
+        lda #CARDW
+        jsr addTp
+        inc t1
+        lda t1
+        cmp #10+CARDH
+        bne !-
+        lda #<txtSpace
+        sta tp
+        lda #>txtSpace
+        sta tp+1
+        lda #11
+        sta colr
+        lda #18
+        ldx #18
+        ldy #11
+        jsr printAt
+        ldx lvZone
+        lda zoneNameLo,x
+        sta tp
+        lda zoneNameHi,x
+        sta tp+1
+        jsr topName
+        lda #<bandCard
+        ldx #>bandCard
+        jmp setBand
+}
+
+// SPACE on the card: the puzzle
+closeCard: {
+        AddPtr(lp, LV_NAME, tp)
+        jsr topName
+        lda #EDIT
+        jsr setMode
+        jmp drawAll
+}
+
+// the logo, rows 2-6
+drawLogo: {
+        ldx #200
+!:      lda logo-1,x
+        sta SCREEN + 2*40 - 1,x
+        dex
+        bne !-
+        lda #0
+}
+// the logo's rows in the colours from logoCols + A
+logoCol: {
+        sta t1
+        lda #0
+        sta t2
+row:    lda t2
+        clc
+        adc t1
+        and #7
+        tax
+        lda logoCols,x
+        pha
+        lda t2
+        clc
+        adc #2
+        tax
+        ldy #0
+        jsr rowCol
+        pla
+        ldy #39
+!:      sta (cp),y
+        dey
+        bpl !-
+        inc t2
+        lda t2
+        cmp #5
+        bne row
+        rts
+}
+
+// the zones (rows 10-14), and a block per puzzle in its medal's colour
+drawZones: {
+        lda #<zoneList
+        sta tp
+        lda #>zoneList
+        sta tp+1
+        lda #1
+        sta colr
+        lda #10
+        sta t1
+!:      lda #24
+        ldx t1
+        ldy #5
+        jsr printAt
+        lda #24
+        jsr addTp
+        inc t1
+        lda t1
+        cmp #15
+        bne !-
+        lda #0                  // the medals
+        sta t3                  // the puzzle
+        sta t1                  // its place in the zone
+        lda #$ff
+        sta t2                  // the zone before
+med:    ldx t3
+        lda lvlZone,x
+        cmp t2
+        beq !+
+        sta t2
+        lda #0
+        sta t1
+!:      lda t2
+        clc
+        adc #10
+        tax
+        lda t1
+        clc
+        adc #30
+        tay
+        jsr rowCol
+        ldy #0
+        lda #T_BLOCK
+        sta (sp),y
+        ldx t3
+        lda medal,x
+        tax
+        lda medalCol,x
+        sta (cp),y
+        inc t1
+        inc t3
+        lda t3
+        cmp #NLEVELS
+        bne med
+        rts
+}
+
+showTitle: {
+        lda #TITLE
+        sta mode
+        lda #$ff
+        sta cardZone
+        lda #SEC_TITLE
+        jsr playSect
+        jsr clearScr
+        jsr drawLogo
+        jsr drawZones
+        lda #<txtSub
+        sta tp
+        lda #>txtSub
+        sta tp+1
+        lda #12
+        sta colr
+        lda #34
+        ldx #8
+        ldy #3
+        jsr printAt
+        lda #<txtKeys
+        sta tp
+        lda #>txtKeys
+        sta tp+1
+        lda #7
+        sta colr
+        lda #28
+        ldx #18
+        ldy #6
+        jsr printAt
+        lda #<txtTitleName
+        sta tp
+        lda #>txtTitleName
+        sta tp+1
+        jsr topName
+        lda #<bandTitle
+        ldx #>bandTitle
+        jmp setBand
+}
+
+// help page A
+showHelp: {
+        sta helpPg
+        lda #HELP
+        sta mode
+        jsr clearScr
+        ldx helpPg
+        lda helpLo,x
+        sta tp
+        lda helpHi,x
+        sta tp+1
+        lda #7
+        sta colr
+        lda #HELPW
+        ldx #2
+        ldy #1
+        jsr printAt
+        lda #1
+        sta colr
+        lda #4
+        sta t1
+!:      lda #HELPW
+        jsr addTp
+        lda #HELPW
+        ldx t1
+        ldy #1
+        jsr printAt
+        inc t1
+        lda t1
+        cmp #4+HELPH-1
+        bne !-
+        lda #<txtHelpName
+        sta tp
+        lda #>txtHelpName
+        sta tp+1
+        jsr topName
+        lda #<bandHelp
+        ldx #>bandHelp
+        jmp setBand
+}
+
+// the end: the symphony; every four bars another zone lights up, then the logo
+showEnd: {
+        lda #ENDM
+        sta mode
+        lda #SEC_END
+        jsr playSect
+        jsr clearScr
+        jsr drawLogo
+        jsr drawZones
+        lda #<endText
+        sta tp
+        lda #>endText
+        sta tp+1
+        lda #15
+        sta colr
+        lda #17
+        sta t1
+!:      lda #ENDW
+        ldx t1
+        ldy #1
+        jsr printAt
+        lda #ENDW
+        jsr addTp
+        inc t1
+        lda t1
+        cmp #17+NEND
+        bne !-
+        lda #$ff
+        sta endBar
+        jsr endTick
+        lda #<txtEndName
+        sta tp
+        lda #>txtEndName
+        sta tp+1
+        jsr topName
+        lda #<bandEnd
+        ldx #>bandEnd
+        jmp setBand
+}
+
+// every frame at the end: on a new bar, the zones up to this one in their colours (the rest dim)
+endTick: {
+        lda sbar
+        cmp endBar
+        beq out
+        sta endBar
+        lsr
+        lsr
+        sta t3                  // the zone of these four bars (5, 6: all of them)
+        lda #0
+        sta t1
+z:      ldx t1
+        lda #11
+        cpx t3
+        beq on
+        bcs dim
+on:     lda zoneWallCol,x
+dim:    pha
+        txa
+        clc
+        adc #10
+        tax
+        ldy #0
+        jsr rowCol
+        pla
+        ldy #5
+!:      sta (cp),y
+        iny
+        cpy #29
+        bne !-
+        inc t1
+        lda t1
+        cmp #5
+        bne z
+        lda t3                  // the finale: the logo's colours move on every bar
+        cmp #5
+        bcc out
+        lda endBar
+        jmp logoCol
+out:    rts
+}
+
+txtZone:    .text "ZONE  "
+txtSpace:   .text "SPACE: TO THE ROOM"
+txtSub:     .text "PROGRAM THE MACHINE, ROOM BY ROOM "
+txtKeys:    .text "F1 PLAY       F3 HOW TO PLAY"
+txtTitleName: .text "BYTEWERK                "
+txtHelpName: .text "HOW TO PLAY             "
+txtEndName: .text "IT IS ALIVE             "
+logoCols:   .byte 1, 7, 15, 12, 11, 12, 15, 7
+bandCard:   .text "SPACE: ON TO THE ROOM  -  RUN/STOP: THE TITLE  -  "
+            .byte 0
+bandTitle:  .text "BYTEWERK  -  THE MACHINE NEEDS PROGRAMS, AND EVERY LINE YOU WRITE IS A NOTE IN ITS MUSIC  -  "
+            .text "F1 PLAY  F3 HOW TO PLAY  -  "
+            .byte 0
+bandHelp:   .text "SPACE: THE NEXT PAGE  -  RUN/STOP: THE TITLE  -  "
+            .byte 0
+bandEnd:    .text "ALL THIRTY ROOMS RUN  -  THE MACHINE PLAYS ITS SYMPHONY  -  SPACE: THE TITLE  -  "
+            .byte 0
+.errorif * > $d000, "the code runs into the I/O at $d000"

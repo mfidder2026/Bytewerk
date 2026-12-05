@@ -1,0 +1,24 @@
+# Bytewerk puzzle: a condition
+zone: 3
+name: ONLY THE RED ONES
+task: PUT THE RED CRATES ON THE LIFTS
+goal: red
+map:
+########
+#rbrbr.#
+#^.....#
+#LLLLLL#
+########
+solution:
+IF SEE BLUE
+JUMP 9
+GRAB
+TURN R
+TURN R
+DROP
+TURN R
+TURN R
+TURN R
+MOVE
+TURN L
+JUMP 1

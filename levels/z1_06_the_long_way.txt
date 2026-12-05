@@ -1,0 +1,25 @@
+# Bytewerk puzzle: a winding hall
+zone: 1
+name: THE LONG WAY
+task: BRING THE CRATE TO THE OTHER END
+goal: red
+map:
+########
+#>r...##
+#####.##
+#L.....#
+########
+solution:
+GRAB
+MOVE
+MOVE
+MOVE
+MOVE
+TURN R
+MOVE
+MOVE
+TURN R
+MOVE
+MOVE
+MOVE
+DROP

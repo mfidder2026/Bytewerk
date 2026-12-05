@@ -1,0 +1,20 @@
+# Bytewerk puzzle: a loop
+zone: 2
+name: FOUR IN A ROW
+task: PUT ALL THE CRATES ON THE LIFTS
+goal: crate
+map:
+#######
+#rrrr.#
+#^....#
+#LLLL.#
+#######
+solution:
+GRAB
+TURN R
+TURN R
+DROP
+TURN L
+MOVE
+TURN L
+JUMP 1

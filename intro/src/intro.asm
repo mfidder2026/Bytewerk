@@ -15,18 +15,22 @@
 //  side borders open (the band code and its delays come from step 0).
 //
 //  Memory: VIC bank 1 ($4000-$7fff)
-//    $4000 charset A (the city)      $4800 charset B (ROM font 0-63 + pieces)
+//    $4000 charset A (the city)      $4800 charset B (ROM font 0-63; 64-255
+//                                    loaded per scene: terminal, hall, logo)
 //    $5000 / $5400 screens (double buffer for the pan)
 //    $5800 the band's 8 sprites      $5a00 the other sprites (gen/gfx.asm)
 //    $7fff 0 (the open border shows this byte)
 //  Code from $0810, data from $8000. KERNAL off.
 //
-//  Command line: :START=n begins at scene n (tests), :DPAL / :PPAL /
-//  :DNTSC / :PNTSC the band delays.
+//  Command line: :LANG=EN or :LANG=NL (the texts), :START=n begins at
+//  scene n (tests), :DPAL / :PPAL / :DNTSC / :PNTSC the band delays.
 // =====================================================================
 
 .encoding "screencode_upper"
 
+.var LANG  = cmdLineVars.containsKey("LANG")  ? cmdLineVars.get("LANG") : "EN"
+.errorif LANG != "EN" && LANG != "NL", "LANG must be EN or NL"
+.var NL    = LANG == "NL"
 .var START = cmdLineVars.containsKey("START") ? cmdLineVars.get("START").asNumber() : 0
 .var DPAL  = cmdLineVars.containsKey("DPAL")  ? cmdLineVars.get("DPAL").asNumber()  : 88
 .var PPAL  = cmdLineVars.containsKey("PPAL")  ? cmdLineVars.get("PPAL").asNumber()  : 19
@@ -470,6 +474,8 @@ there:  lda #SP_TECH0
         bne place
         inc glow                // the terminal answers: its screen lights up
         jsr termGlow
+        lda #SFX_BOOT
+        jsr sfxRun
 place:  jsr techPlace
         jmp tickDone
 }
@@ -505,6 +511,9 @@ techPlace: {
 
 // scene 3: the terminal; a program is typed, every line plays a note, then RUN
 init3: {
+        lda #<charsTerm
+        ldy #>charsTerm
+        jsr loadB
         lda #<termMap
         sta p0
         lda #>termMap
@@ -588,10 +597,8 @@ key:    pha
         sta (p0),y
         inc tCol
         inc curCol
-        lda #85                 // a key click (C7, hat)
-        ldy #I_HAT
-        ldx #1
-        jsr sfxNote
+        lda #SFX_CLICK          // a key click
+        jsr sfxRun
         lda #4
         sta tWait
         jmp tickDone
@@ -709,6 +716,9 @@ cellPtr: {
 
 // scene 4: the robot wakes; it hops on every note of the riff
 init4: {
+        lda #<charsRoom
+        ldy #>charsRoom
+        jsr loadB
         lda #<roomMap
         sta p0
         lda #>roomMap
@@ -718,6 +728,8 @@ init4: {
         lda #>roomCol
         sta p1+1
         jsr bScreen
+        lda #SFX_POWER          // the robot powers up
+        jsr sfxRun
         lda #12
         sta sh025
         lda #11
@@ -884,6 +896,9 @@ nw:     lda hitsF
 
 // scene 6: the title. The logo is built block by block over the city.
 init6: {
+        lda #<charsLogo
+        ldy #>charsLogo
+        jsr loadB
         jsr cityStill           // the city as scene 5 left it
         jsr termGlow
         ldy #0
@@ -937,12 +952,15 @@ init6: {
         lda #%11100000          // 5-7: smoke, behind the logo
         sta shPri
         ldx #4
-!:      lda #30
-        sta shY,x
+miniY:  lda #30                 // NTSC: under the tail of the band's sprites
+        ldy ntsc
+        beq !+
+        lda #48
+!:      sta shY,x
         lda miniCol,x
         sta shCol,x
         dex
-        bpl !-
+        bpl miniY
         lda #5
         sta smokeS
         ldx #BANDN-1            // the band: colour bars, a scroller
@@ -968,7 +986,7 @@ tick6: {
         ldx #0
         jsr cellPtr
         ldy #39
-!:      lda logoMap+8*40,y
+!:      lda subText,y
         sta (p0),y
         dey
         bpl !-
@@ -1089,6 +1107,27 @@ bScreen: {
         sta sh022
         lda #12
         sta sh023
+        rts
+}
+
+// charset B, characters 64-255 (1536 bytes) from A (lo) / Y (hi)
+loadB: {
+        sta p0
+        sty p0+1
+        lda #<[CSB + 64*8]
+        sta t0
+        lda #>[CSB + 64*8]
+        sta t1
+        ldx #6
+        ldy #0
+!:      lda (p0),y
+        sta (t0),y
+        iny
+        bne !-
+        inc p0+1
+        inc t1
+        dex
+        bne !-
         rts
 }
 
@@ -1441,8 +1480,8 @@ done:   rts
 
 // the shine: column X of the logo white, column X-1 back
 shineCol: {
-        .for (var r = 2; r < 7; r++) {
-            lda #1
+        .for (var r = 2; r < 8; r++) {
+            lda #8+1
             cpx #40
             bcs !+
             sta $d800 + r*40,x
@@ -1719,6 +1758,31 @@ irqB1: {
         jmp *
 }
 
+// the scene's sprite pointers
+setPtrs: {
+    .for (var i = 0; i < 8; i++) {
+        lda shPtr + i
+        sta SCR0 + $3f8 + i
+        sta SCR1 + $3f8 + i
+    }
+        rts
+}
+
+// NTSC, line 35: the scene's sprite pointers, then the next interrupt
+irqOn: {
+        sta za
+        jsr setPtrs
+        lda nextL
+        sta $fffe
+        lda nextH
+        sta $ffff
+        lda nextY
+        sta $d012
+        asl $d019
+        lda za
+        rti
+}
+
 // the title: the city below line 122
 irqSplit: {
         sta za
@@ -1777,10 +1841,11 @@ epilog: {
     }
         lda shMsb
         sta $d010
+        lda ntsc                // NTSC: the pointers at line 35 (irqOn)
+        bne !+
+        jsr setPtrs
+!:
     .for (var i = 0; i < 8; i++) {
-        lda shPtr + i
-        sta SCR0 + $3f8 + i
-        sta SCR1 + $3f8 + i
         lda shCol + i
         sta $d027 + i
     }
@@ -1820,7 +1885,20 @@ epilog: {
 set:    sta $fffe
         stx $ffff
         sty $d012
-        asl $d019
+        lda ntsc                // NTSC: the band's sprites run on to line 34 (after the
+        beq !+                  // raster wrap); their empty last rows stay until line 35
+        lda $fffe
+        sta nextL
+        lda $ffff
+        sta nextH
+        sty nextY
+        lda #<irqOn
+        sta $fffe
+        lda #>irqOn
+        sta $ffff
+        lda #35
+        sta $d012
+!:      asl $d019
         inc frameF
         jsr mTick
         lda za
@@ -1866,40 +1944,46 @@ lineLo: .byte <l0, <l1, <l2, <l3, <l4, <l5, <l6
 lineHi: .byte >l0, >l1, >l2, >l3, >l4, >l5, >l6
 lineRow: .byte 3, 4, 5, 6, 7, 8, 10
 lineNote: .byte 69-11, 72-11, 76-11, 81-11, 79-11, 76-11
-l0:     .text "10 MOVE"
-        .byte 0
-l1:     .text "20 MOVE"
-        .byte 0
-l2:     .text "30 TURN R"
-        .byte 0
-l3:     .text "40 GRAB"
-        .byte 0
-l4:     .text "50 MOVE"
-        .byte 0
-l5:     .text "60 DROP"
-        .byte 0
-l6:     .text "RUN"
-        .byte 0
+.macro Line(s) {
+    .text s
+    .byte 0
+}
+// T(english, dutch): the text of this version
+.function T(en, nl) {
+    .return NL ? nl : en
+}
+l0:     Line(T("10 MOVE", "10 STAP"))
+l1:     Line(T("20 MOVE", "20 STAP"))
+l2:     Line(T("30 TURN R", "30 DRAAI R"))
+l3:     Line(T("40 GRAB", "40 PAK"))
+l4:     Line(T("50 MOVE", "50 STAP"))
+l5:     Line(T("60 DROP", "60 LAAT LOS"))
+l6:     Line(T("RUN", "START"))
 
-.macro Cap(s) {
-    .var l = floor((24 - s.size()) / 2)
+// a text centred in w characters
+.macro Centre(s, w) {
+    .errorif s.size() > w, "too long for " + w + " characters: " + s
+    .var l = floor((w - s.size()) / 2)
     .fill l, $20
     .text s
-    .fill 24 - l - s.size(), $20
+    .fill w - l - s.size(), $20
+}
+.macro Cap(s) {
+    Centre(s, 24)
 }
 capLo:  .byte <c0, <c1, <c2, <c3, <c4, <c5, <c5
 capHi:  .byte >c0, >c1, >c2, >c3, >c4, >c5, >c5
-c0:     Cap("THE MACHINE CITY SLEPT")
-c1:     Cap("NOTHING MOVED FOR YEARS")
-c2:     Cap("THEN A TECHNICIAN CAME")
-c3:     Cap("AND WROTE A LITTLE CODE")
-c4:     Cap("SOMETHING WOKE UP")
-c5:     Cap("THE CITY BEGAN TO SING")
-
+c0:     Cap(T("THE MACHINE CITY SLEPT", "DE MACHINESTAD SLIEP"))
+c1:     Cap(T("NOTHING MOVED FOR YEARS", "JARENLANG BEWOOG NIETS"))
+c2:     Cap(T("THEN A TECHNICIAN CAME", "TOEN KWAM EEN TECHNICUS"))
+c3:     Cap(T("AND WROTE A LITTLE CODE", "EN SCHREEF WAT CODE"))
+c4:     Cap(T("SOMETHING WOKE UP", "IETS WERD WAKKER"))
+c5:     Cap(T("THE CITY BEGAN TO SING", "DE STAD BEGON TE ZINGEN"))
+subText: Centre(T("A GAME ABOUT CODE THAT SINGS", "EEN SPEL OVER CODE DIE ZINGT"), 40)
 message:
-        .text "BYTEWERK  -  A GAME ABOUT CODE THAT SINGS  -  "
-        .text "WRITE A LITTLE PROGRAM, HEAR IT PLAY, WAKE THE MACHINE CITY  -  "
-        .text "PRESS FIRE TO WATCH THE STORY AGAIN  -  "
+        .text T("BYTEWERK  -  A GAME ABOUT CODE THAT SINGS  -  ", "BYTEWERK  -  EEN SPEL OVER CODE DIE ZINGT  -  ")
+        .text T("WRITE A LITTLE PROGRAM, HEAR IT PLAY, WAKE THE MACHINE CITY  -  ", "SCHRIJF EEN KLEIN PROGRAMMA, HOOR HET SPELEN, WEK DE MACHINESTAD  -  ")
+        .text T("PRESS FIRE OR SPACE TO WATCH THE STORY AGAIN  -  ", "DRUK OP VUUR OF SPATIE VOOR HET VERHAAL OPNIEUW  -  ")
         .byte 0
 
 // the band: a quiet frame for the captions, colour bars for the title
@@ -1912,6 +1996,9 @@ palBars:
 
 // variables
 fireOld: .byte 0
+nextL:   .byte 0
+nextH:   .byte 0
+nextY:   .byte 0
 front:   .byte 0
 frontHi: .byte 0
 frontD18: .byte 0
@@ -1984,7 +2071,5 @@ bandCol: .fill BANDN, 0
 // the graphics (VIC bank 1)
 *=CSA "CharsetA"
         CharsetA()
-*=CSB + 64*8 "CharsetB"
-        CharsetB()
 *=$5a00 "Sprites"
         Sprites()

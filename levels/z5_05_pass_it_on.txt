@@ -1,0 +1,40 @@
+# Bytewerk puzzle: two crates through the window
+zone: 5
+name: PASS IT ON
+task: BOTH CRATES THROUGH THE WINDOW
+goal: crate
+map:
+#######
+#.r.#L#
+#.^..W#
+#.r.#L#
+#######
+solution:
+GRAB
+TURN R
+MOVE
+DROP
+TURN R
+TURN R
+MOVE
+TURN L
+GRAB
+TURN L
+MOVE
+IF SEE CRATE
+JUMP 12
+DROP
+solution b:
+IF SEE CRATE
+JUMP 4
+JUMP 1
+GRAB
+TURN L
+DROP
+TURN R
+IF SEE CRATE
+JUMP 11
+JUMP 8
+GRAB
+TURN R
+DROP

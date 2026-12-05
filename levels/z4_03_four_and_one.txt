@@ -1,0 +1,30 @@
+# Bytewerk puzzle: four times the same, then something else
+zone: 4
+name: FOUR AND ONE
+task: FOUR RED CRATES, THEN THE BLUE ONE
+goal: crate
+map:
+#####
+#rvL#
+#r.L#
+#r.L#
+#r.L#
+##.L#
+##b##
+#####
+solution:
+ADD 4
+TURN R
+GRAB
+TURN R
+TURN R
+DROP
+TURN R
+MOVE
+SUB 1
+IF ZERO
+JUMP 13
+JUMP 2
+GRAB
+TURN L
+DROP

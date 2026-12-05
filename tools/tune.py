@@ -4,7 +4,7 @@
     python tools/tune.py pal  --p 17-21 --d 56-120/4     # sweep: P (line loop) x D (start)
     python tools/tune.py ntsc --p 20 --d 84-94
 
-For every pair it builds build/tune/<sys>_<D>_<P>/bytewerk.prg with :PPAL/:DPAL (or :PNTSC/:DNTSC),
+For every pair it builds build/tune/<sys>_<D>_<P>/bordertest.prg (src/bordertest.asm) with :PPAL/:DPAL (or :PNTSC/:DNTSC),
 runs it in VICE (tools/vshot.py --borders, 2 screenshots) and prints the rows whose side borders
 are open. Four VICEs run at a time. A good pair opens every visible row of the band in both
 screenshots; take a D in the middle of the working range (the double IRQ leaves 0-1 cycle jitter).
@@ -33,11 +33,11 @@ def rng(text):
 def one(system, d, p):
     tag = "PAL" if system == "pal" else "NTSC"
     out = os.path.join(ROOT, "build", "tune", f"{system}_{d}_{p}")
-    b = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build.py"), "--no-check", "--out", out,
+    b = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build.py"), "--no-check", "--src", "bordertest", "--out", out,
                         f":P{tag}={p}", f":D{tag}={d}"], capture_output=True, text=True)
     if b.returncode:
         return d, p, "build failed"
-    cmd = [sys.executable, os.path.join(ROOT, "tools", "vshot.py"), os.path.join(out, "bytewerk.prg"),
+    cmd = [sys.executable, os.path.join(ROOT, "tools", "vshot.py"), os.path.join(out, "bordertest.prg"),
            "--borders", "--n", "2", "--wait", "2", "--name", f"tune_{system}_{d}_{p}"]
     if system == "ntsc":
         cmd.append("--ntsc")

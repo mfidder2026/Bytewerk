@@ -1,0 +1,20 @@
+# Bytewerk puzzle: a red crate is in the way
+zone: 1
+name: IN THE WAY
+task: ONLY THE BLUE CRATE GOES ON THE LIFT
+goal: blue
+map:
+#######
+#>rb.L#
+#.....#
+#######
+solution:
+GRAB
+MOVE
+TURN R
+DROP
+TURN L
+GRAB
+MOVE
+MOVE
+DROP

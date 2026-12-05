@@ -1,0 +1,26 @@
+# Bytewerk puzzle: carry every crate across
+zone: 2
+name: THE FAR SIDE
+task: CARRY EVERY CRATE ACROSS THE HALL
+goal: crate
+map:
+#######
+#r<..L#
+#r...L#
+#r...L#
+#r...L#
+#r...L#
+#######
+solution:
+GRAB
+TURN R
+TURN R
+MOVE
+MOVE
+DROP
+TURN R
+MOVE
+TURN R
+MOVE
+MOVE
+JUMP 1

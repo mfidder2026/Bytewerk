@@ -1,0 +1,22 @@
+# Bytewerk puzzle: turning
+zone: 1
+name: AROUND THE CORNER
+task: BRING THE CRATE AROUND THE CORNER
+goal: red
+map:
+########
+#>r...##
+#####.##
+#####.##
+#####L##
+########
+solution:
+GRAB
+MOVE
+MOVE
+MOVE
+MOVE
+TURN R
+MOVE
+MOVE
+DROP

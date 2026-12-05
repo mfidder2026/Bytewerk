@@ -1,0 +1,26 @@
+# Bytewerk puzzle: count, then the conveyor
+zone: 4
+name: BY NUMBERS
+task: EIGHT STEPS EAST, THEN DOWN TO THE LIFT
+goal: red
+map:
+###########
+#>r.......#
+#########.#
+#########.#
+#########.#
+#########L#
+###########
+solution:
+GRAB
+ADD 8
+MOVE
+SUB 1
+IF ZERO
+JUMP 8
+JUMP 3
+TURN R
+DROP
+GRAB
+MOVE
+JUMP 9

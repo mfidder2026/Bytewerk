@@ -1,0 +1,33 @@
+# Bytewerk puzzle: the last one, two robots sorting
+zone: 5
+name: THE HEART
+task: RED UP, BLUE DOWN: EVERY CRATE ON A LIFT
+goal: crate
+map:
+#########
+#L#L##L##
+#v......#
+#rbrbbrb#
+#N......#
+##L#LL#L#
+#########
+solution:
+IF SEE RED
+GRAB
+TURN R
+TURN R
+DROP
+TURN R
+MOVE
+TURN R
+JUMP 1
+solution b:
+IF SEE BLUE
+GRAB
+TURN R
+TURN R
+DROP
+TURN L
+MOVE
+TURN L
+JUMP 1

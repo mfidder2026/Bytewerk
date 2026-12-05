@@ -1,0 +1,28 @@
+# Bytewerk puzzle: count without looking
+zone: 4
+name: EVERY OTHER ONE
+task: THE SENSORS ARE OFF: EVERY OTHER IS RED
+goal: red
+map:
+#########
+#rbrbrbr#
+#^......#
+#L#L#L#L#
+#########
+solution:
+IF ZERO
+JUMP 8
+SUB 1
+TURN R
+MOVE
+TURN L
+JUMP 1
+GRAB
+TURN R
+TURN R
+DROP
+TURN L
+MOVE
+TURN L
+ADD 1
+JUMP 1

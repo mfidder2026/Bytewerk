@@ -1,0 +1,23 @@
+# Bytewerk puzzle: crates above, lifts below
+zone: 2
+name: MIND THE GAP
+task: EVERY CRATE DOWN TO A LIFT
+goal: crate
+map:
+#########
+#rrrrr..#
+#^......#
+#.......#
+#LLLLL..#
+#########
+solution:
+GRAB
+TURN R
+TURN R
+MOVE
+DROP
+TURN L
+MOVE
+TURN L
+MOVE
+JUMP 1

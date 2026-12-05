@@ -1,0 +1,20 @@
+# Bytewerk puzzle: count the steps
+zone: 4
+name: STOP AT EIGHT
+task: COUNT EIGHT STEPS, THEN TURN TO THE LIFT
+goal: red
+map:
+###########
+#########L#
+#>r.......#
+###########
+solution:
+GRAB
+ADD 8
+MOVE
+SUB 1
+IF ZERO
+JUMP 8
+JUMP 3
+TURN L
+DROP

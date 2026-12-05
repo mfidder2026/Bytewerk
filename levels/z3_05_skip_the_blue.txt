@@ -1,0 +1,21 @@
+# Bytewerk puzzle: a blue crate cannot go down
+zone: 3
+name: SKIP THE BLUE
+task: RED CRATES DOWN, LEAVE THE BLUE ONES
+goal: red
+map:
+#########
+#rbrrbr.#
+#^......#
+#L#LL#L.#
+#########
+solution:
+IF SEE RED
+GRAB
+TURN R
+TURN R
+DROP
+TURN L
+MOVE
+TURN L
+JUMP 1

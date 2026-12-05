@@ -1,0 +1,28 @@
+# Bytewerk puzzle: two paths cross
+zone: 5
+name: THE CROSSING
+task: TWO ROBOTS, ONE CROSSING: TAKE TURNS
+goal: crate
+map:
+#########
+####L####
+####.####
+#>r....L#
+####b####
+####N####
+#########
+solution:
+GRAB
+MOVE
+MOVE
+WAIT
+MOVE
+MOVE
+MOVE
+DROP
+solution b:
+GRAB
+MOVE
+MOVE
+MOVE
+DROP

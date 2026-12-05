@@ -1,0 +1,25 @@
+# Bytewerk puzzle: hand it through the window
+zone: 5
+name: THE WINDOW
+task: PASS THE CRATE THROUGH THE WINDOW
+goal: red
+map:
+########
+#####..#
+#>r..W.#
+#####..#
+#####L.#
+########
+solution:
+GRAB
+MOVE
+MOVE
+DROP
+solution b:
+IF SEE CRATE
+JUMP 4
+JUMP 1
+GRAB
+TURN L
+MOVE
+DROP

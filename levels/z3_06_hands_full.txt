@@ -1,0 +1,19 @@
+# Bytewerk puzzle: grab when empty, drop when full
+zone: 3
+name: HANDS FULL
+task: EVERY CRATE ON A LIFT BELOW THE HALL
+goal: crate
+map:
+###########
+#>.r.r..r.#
+##L.L##L.##
+###########
+solution:
+IF SEE CRATE
+GRAB
+TURN R
+IF SEE LIFT
+DROP
+TURN L
+MOVE
+JUMP 1

@@ -1,0 +1,22 @@
+# Bytewerk puzzle: two robots, each its own crate
+zone: 5
+name: TWO PAIRS OF HANDS
+task: TWO ROBOTS: EVERY CRATE ON A LIFT
+goal: crate
+map:
+#########
+#>r..L..#
+#.......#
+#...L.bW#
+#########
+solution:
+GRAB
+MOVE
+MOVE
+MOVE
+DROP
+solution b:
+GRAB
+MOVE
+MOVE
+DROP

@@ -1,0 +1,28 @@
+# Bytewerk puzzle: count to three without looking
+zone: 4
+name: EVERY THIRD ONE
+task: THE SENSORS ARE OFF: EVERY THIRD IS RED
+goal: red
+map:
+##########
+#rbbrbbr.#
+#^.......#
+#L##L##L.#
+##########
+solution:
+IF ZERO
+JUMP 8
+SUB 1
+TURN R
+MOVE
+TURN L
+JUMP 1
+GRAB
+TURN R
+TURN R
+DROP
+TURN L
+MOVE
+TURN L
+ADD 2
+JUMP 1

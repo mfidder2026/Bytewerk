@@ -1,0 +1,15 @@
+# Bytewerk puzzle: put down, pick up, step
+zone: 2
+name: THE CONVEYOR
+task: CARRY THE CRATE DOWN THE LONG HALL
+goal: red
+map:
+###########
+#>r......L#
+###########
+solution:
+GRAB
+MOVE
+DROP
+GRAB
+JUMP 2

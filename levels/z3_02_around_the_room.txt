@@ -1,0 +1,20 @@
+# Bytewerk puzzle: turn at every wall
+zone: 3
+name: AROUND THE ROOM
+task: FOLLOW THE HALL TO THE LIFT
+goal: red
+map:
+#########
+#>r.....#
+#.#####.#
+#.#####.#
+#L......#
+#########
+solution:
+GRAB
+IF SEE WALL
+TURN R
+DROP
+GRAB
+MOVE
+JUMP 2

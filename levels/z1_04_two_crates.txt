@@ -1,0 +1,26 @@
+# Bytewerk puzzle: two crates, two lifts
+zone: 1
+name: TWO OF A KIND
+task: PUT BOTH CRATES ON A LIFT
+goal: crate
+map:
+######
+#r.L.#
+#.^..#
+#r.L.#
+######
+solution:
+MOVE
+TURN L
+GRAB
+TURN L
+TURN L
+DROP
+TURN R
+MOVE
+MOVE
+TURN R
+GRAB
+TURN L
+TURN L
+DROP

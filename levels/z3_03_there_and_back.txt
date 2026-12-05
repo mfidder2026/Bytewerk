@@ -1,0 +1,24 @@
+# Bytewerk puzzle: find it, bring it
+zone: 3
+name: THERE AND BACK
+task: FETCH THE CRATE, BRING IT TO THE LIFT
+goal: red
+map:
+###########
+#L.<.....r#
+###########
+solution:
+TURN R
+TURN R
+IF SEE CRATE
+JUMP 7
+MOVE
+JUMP 3
+GRAB
+TURN R
+TURN R
+IF SEE LIFT
+JUMP 14
+MOVE
+JUMP 10
+DROP

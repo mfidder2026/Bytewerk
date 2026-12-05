@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""savetest.py - does the progress survive on disk? Runs build/bytewerk.d64 (a copy) in VICE with a real 1541.
+
+    python tools/savetest.py            # PAL;  --ntsc for NTSC
+
+1. Starts the game from the disk, solves puzzle 1 with its reference solution (testCmd 2, then F3) and presses N:
+   the game saves BYTEWERK.SAV (gold for puzzle 1). The same for puzzle 2: the file is replaced, not doubled.
+2. Lists the disk (c1541): one BYTEWERK.SAV.
+3. Starts the game again from the same disk: the medals must be back; F1 on the title goes to puzzle 3 (after its
+   zone's card), and N stops at puzzle 4 (one past the first unsolved one).
+Environment: VICE (x64sc), C1541, C64RUN_DIR; build first with tools/build.py.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vmtest  # noqa: E402
+from vshot import WATCHDOG, c64run, detached, free_port, kill_tree  # noqa: E402
+
+ROOT = vmtest.ROOT
+D64 = os.path.join(ROOT, "build", "bytewerk.d64")
+K_N, K_F1, K_F3, K_SPACE = 39, 4, 5, 60
+TITLE, CARD, EDIT = 6, 5, 0
+
+
+def run_vice(d64, ntsc):
+    port = free_port()
+    vice = subprocess.Popen([c64run.VICE, "-default", "-ntsc" if ntsc else "-pal", "+sound", "-warp",
+                             "-jamaction", "5", "-remotemonitor", "-remotemonitoraddress", f"ip4://127.0.0.1:{port}",
+                             "-autostart", d64],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **detached())
+    subprocess.Popen([sys.executable, "-c", WATCHDOG, str(vice.pid), "300"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **detached())
+    mon = vmtest.Mon(port)
+    mon.pokes = 0
+    c64 = vmtest.C64(mon, vmtest.symbols())
+    # the game runs once it shows its title (mode TITLE, the keys on row 18)
+    end = time.time() + 120
+    while time.time() < end:
+        if c64.read("mode", 1) == [TITLE] and screen_has(c64, "F1 PLAY"):
+            return vice, c64
+        time.sleep(1)
+    kill_tree(vice.pid)
+    raise AssertionError("the game did not start from the disk")
+
+
+def screen_has(c64, text):
+    """text (letters, digits and spaces) on row 18"""
+    row = c64.mon.run(["m 06d0 06f7"])
+    want = " ".join("%02x" % (ord(ch) - 64 if "A" <= ch <= "Z" else ord(ch)) for ch in text)
+    return want in " ".join(row.lower().split())
+
+
+def quit_vice(vice, c64):
+    try:
+        c64.mon.s.sendall(b"quit\n")
+    except OSError:
+        pass
+    time.sleep(2)
+    kill_tree(vice.pid)
+
+
+def solve_and_save(c64, n):
+    c64.command(2, n)                            # the reference solution as the program (this sets noSave)
+    c64.write([("noSave", [0])])                 # ... but this test wants the save
+    c64.keys([K_F3])
+    assert c64.wait("mode", 4, 60), "puzzle %d: not done" % (n + 1)
+    assert c64.read("rstatus", 1) == [1], "puzzle %d: not solved" % (n + 1)
+    assert c64.read("saveReq", 1) == [1], "puzzle %d: no save asked for" % (n + 1)
+    c64.keys([K_N])                              # the next puzzle: saves first
+    assert c64.wait("lvl", n + 1, 120), "puzzle %d: N did not go on (or the save hangs)" % (n + 1)
+    assert c64.read("saveReq", 1) == [0]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ntsc", action="store_true")
+    a = ap.parse_args()
+    d64 = os.path.join(ROOT, "build", "savetest.d64")
+    shutil.copy(D64, d64)
+    ok = True
+
+    vice, c64 = run_vice(d64, a.ntsc)
+    try:
+        if c64.read("medal", 2) != [0, 0]:
+            print("FAIL: a new disk, but medals %s" % c64.read("medal", 2))
+            ok = False
+        for n in (0, 1):
+            solve_and_save(c64, n)
+        print("solved puzzles 1 and 2, saved twice")
+    finally:
+        quit_vice(vice, c64)
+
+    listing = subprocess.run([os.environ.get("C1541", "c1541"), "-attach", d64, "-list"],
+                             capture_output=True, text=True, errors="replace").stdout
+    files = [line for line in listing.splitlines() if '"bytewerk.sav"' in line.lower()]
+    print("disk:", "; ".join(" ".join(f.split()) for f in files) or "no BYTEWERK.SAV")
+    if len(files) != 1:
+        ok = False
+
+    vice, c64 = run_vice(d64, a.ntsc)
+    try:
+        got = c64.read("medal", 3)
+        mark = bytes(c64.read("saveBuf", 3))
+        print("loaded again: mark %r, medals of puzzles 1-3: %s" % (mark, got))
+        if got != [3, 3, 0]:
+            ok = False
+        # F1 on the title: the first unsolved puzzle (3), its zone's card, then the room
+        c64.keys([K_F1])
+        assert c64.wait("mode", CARD), "F1: no zone card"
+        c64.keys([K_SPACE])
+        assert c64.wait("mode", EDIT), "SPACE: not to the room"
+        print("F1 on the title: puzzle %d" % (c64.read("lvl", 1)[0] + 1))
+        # puzzle 4 is open now (one past the first unsolved), puzzle 5 not
+        c64.keys([K_N, K_N, K_N, K_N])
+        time.sleep(1)
+        lvl = c64.read("lvl", 1)[0]
+        print("N four times from there: puzzle %d" % (lvl + 1))
+        if lvl != 3:
+            ok = False
+    finally:
+        quit_vice(vice, c64)
+    print("savetest:", "OK" if ok else "FAILED")
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

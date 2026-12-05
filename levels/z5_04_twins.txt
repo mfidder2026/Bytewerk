@@ -1,0 +1,33 @@
+# Bytewerk puzzle: one program, two robots
+zone: 5
+name: TWIN ROBOTS
+task: TWO ROOMS, TWO ROBOTS, ONE IDEA
+goal: crate
+map:
+######
+#rrr.#
+#^...#
+#LLL.#
+######
+#rrr.#
+#N...#
+#LLL.#
+######
+solution:
+GRAB
+TURN R
+TURN R
+DROP
+TURN L
+MOVE
+TURN L
+JUMP 1
+solution b:
+GRAB
+TURN R
+TURN R
+DROP
+TURN L
+MOVE
+TURN L
+JUMP 1

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""build.py - build Bytewerk: syntax check + Kick Assembler -> build/bytewerk.prg (+ bytewerk.vs)
+"""build.py - build Bytewerk: tiles, levels, music, syntax check, Kick Assembler -> build/bytewerk.prg (+ .vs, .d64)
 
     python tools/build.py
     python tools/build.py --out build/t :PAD=19        # everything else goes to Kick Assembler
     python tools/build.py --check-only | --no-check
+    python tools/build.py --src bordertest              # step 0: src/bordertest.asm -> build/bordertest.prg
+
+The game also goes onto build/bytewerk.d64 (with VICE's c1541, see make_d64).
 
 Tools (environment, as in Duke64): JAVA_EXE, KICKASS_JAR, CHECKER.
 """
@@ -53,8 +56,18 @@ def main():
         i = args.index("--out")
         out = os.path.abspath(args[i + 1])
         del args[i:i + 2]
+    name = "bytewerk"
+    if "--src" in args:
+        i = args.index("--src")
+        name = args[i + 1]
+        del args[i:i + 2]
     extra = [a for a in args if a not in ("--check-only", "--no-check")]
-    src = os.path.join(ROOT, "src", "bytewerk.asm")
+    src = os.path.join(ROOT, "src", name + ".asm")
+
+    if name == "bytewerk":
+        for gen in ("tiles.py", "levels.py", "music.py", "texts.py"):
+            if subprocess.run([sys.executable, os.path.join(ROOT, "tools", gen)]).returncode != 0:
+                sys.exit("[build] FOUT: tools/%s faalde" % gen)
 
     checker = first_file(os.environ.get("CHECKER"), os.path.join(SKILL, "c64_ka_syntax_checker.py"),
                          os.path.join(HOME, "Development", "tools", "SKILLS", "c64-kickassembler",
@@ -76,7 +89,7 @@ def main():
     if not jar:
         sys.exit("[build] FOUT: KickAss.jar niet gevonden (zet KICKASS_JAR=/pad/naar/KickAss.jar)")
     os.makedirs(out, exist_ok=True)
-    prg = os.path.join(out, "bytewerk.prg")
+    prg = os.path.join(out, name + ".prg")
     r = subprocess.run([java, "-jar", jar, "-vicesymbols", "-showmem", "-o", prg, src] + extra,
                        capture_output=True, text=True, errors="replace")
     log = r.stdout + r.stderr
@@ -89,6 +102,23 @@ def main():
     if r.returncode != 0:
         sys.exit("[build] FOUT: Kick Assembler faalde (zie hierboven, of %s)" % os.path.join(out, "kickass.log"))
     print("[build] ->", prg, flush=True)
+    if name == "bytewerk" and out == os.path.join(ROOT, "build"):
+        make_d64(prg)
+
+
+def make_d64(prg):
+    """build/bytewerk.d64: the game as BYTEWERK (LOAD"*",8,1 or LOAD"BYTEWERK",8 and RUN); it saves its progress
+    on the same disk as BYTEWERK.SAV. Needs VICE's c1541 (C1541, or on the PATH)."""
+    c1541 = first_file(os.environ.get("C1541")) or shutil.which("c1541")
+    if not c1541:
+        print("[build] geen c1541 gevonden (C1541): geen .d64")
+        return
+    d64 = os.path.join(os.path.dirname(prg), "bytewerk.d64")
+    r = subprocess.run([c1541, "-format", "bytewerk,bw", "d64", d64, "-write", prg, "bytewerk"],
+                       capture_output=True, text=True, errors="replace")
+    if r.returncode != 0:
+        sys.exit("[build] FOUT: c1541 faalde: " + r.stdout + r.stderr)
+    print("[build] ->", d64, flush=True)
 
 
 if __name__ == "__main__":

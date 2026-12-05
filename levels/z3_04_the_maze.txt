@@ -1,0 +1,24 @@
+# Bytewerk puzzle: keep your right hand on the wall
+zone: 3
+name: THE MAZE
+task: FIND THE WAY TO THE LIFT
+goal: red
+map:
+#########
+#>r.#...#
+###.#.#.#
+#...#.#.#
+#.###.#.#
+#.....#L#
+#########
+solution:
+GRAB
+TURN R
+IF SEE WALL
+JUMP 9
+DROP
+GRAB
+MOVE
+JUMP 2
+TURN L
+JUMP 3

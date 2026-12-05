@@ -1,0 +1,16 @@
+# Bytewerk puzzle: carry one crate straight ahead
+zone: 1
+name: FIRST STEPS
+task: PUT THE RED CRATE ON THE LIFT
+goal: red
+map:
+#########
+#>r...L.#
+#########
+solution:
+GRAB
+MOVE
+MOVE
+MOVE
+MOVE
+DROP

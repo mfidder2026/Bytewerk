@@ -1,0 +1,27 @@
+# Bytewerk puzzle: a row of four, then the blue one
+zone: 4
+name: THEN THE BLUE ONE
+task: FOUR CRATES DOWN, THE BLUE ONE RIGHT
+goal: crate
+map:
+########
+#rrrrb.#
+#^....L#
+#LLLL#.#
+########
+solution:
+ADD 4
+GRAB
+TURN R
+TURN R
+DROP
+TURN L
+MOVE
+TURN L
+SUB 1
+IF ZERO
+JUMP 13
+JUMP 2
+GRAB
+TURN R
+DROP

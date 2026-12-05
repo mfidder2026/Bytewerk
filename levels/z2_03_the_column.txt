@@ -1,0 +1,22 @@
+# Bytewerk puzzle: a column of crates
+zone: 2
+name: THE COLUMN
+task: PUT EVERY CRATE ON A LIFT
+goal: crate
+map:
+#####
+#rvL#
+#r.L#
+#r.L#
+#r.L#
+#r.L#
+#####
+solution:
+TURN R
+GRAB
+TURN R
+TURN R
+DROP
+TURN R
+MOVE
+JUMP 1

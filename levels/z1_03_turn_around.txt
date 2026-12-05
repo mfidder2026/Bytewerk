@@ -1,0 +1,18 @@
+# Bytewerk puzzle: the crate is behind
+zone: 1
+name: TURN AROUND
+task: THE CRATE IS BEHIND YOU
+goal: red
+map:
+#######
+#L..<r#
+#######
+solution:
+TURN L
+TURN L
+GRAB
+TURN L
+TURN L
+MOVE
+MOVE
+DROP
