@@ -1,0 +1,66 @@
+# BYTEWERK - plan
+
+**Idea.** The last technician brings a silent machine city back to life by programming small work
+robots. Every instruction a robot runs plays a note: a good solution also sounds good, and a solved
+puzzle adds its melody to the zone's music.
+
+## Play
+
+- A factory room of tiles: conveyor belts, switches, doors, crates.
+- A task per puzzle ("all red crates to the lift", "sort the batteries by charge").
+- A program of at most 16 lines per robot, entered with joystick or keyboard.
+- About 12 instructions, a few new ones per zone: `MOVE`, `TURN L/R`, `GRAB`, `DROP`,
+  `IF SEE x` / `IF HOLD x`, `JUMP label`, `ADD`/`SUB`/`CMP` on a register, `WAIT`/`SIGNAL`.
+- Run it and watch: step by step, normal or fast.
+- Score on three counts: lines, steps and robots, against a "par" computed in advance; medals;
+  best scores saved on disk.
+- Five zones of 6 puzzles (30): loading bay (move and carry), sensor hall (`IF`), turning engine
+  (loops), counting room (registers), heart of the machine (two robots together).
+
+## Graphics
+
+- Top and bottom border open, with multiplexed sprites: zone name, medals, the robot's registers
+  as lamps, an energy bar.
+- In the bottom border the side borders open too: a "code band" from edge to edge in which the
+  program runs past as an LED display; the line being run lights up and changes colour with the music.
+- Playfield: multicolor tiles, colour cycling for belts and cables, raster bars behind it per zone.
+- Robots: a multicolor sprite with a hires sprite over it.
+- Zone intros: a multicolor bitmap per zone (loaded from disk) with text in the open border.
+- Title: a bitmap logo, sprites in all four borders, a scroller in the bottom border, music.
+
+## Sound: your code is the music
+
+- SID voices 1 and 2: the zone's music.
+- Voice 3: the robot. Every instruction is a note in the zone's scale (`MOVE` the root, `TURN` a
+  fifth, `GRAB` a plucked note, `IF` a tick whose pitch depends on true or false). The robot
+  walks in time with the music, so a loop becomes a riff.
+- Solved: the program becomes a layer of the zone's music; at the end the "machine symphony" plays
+  all your solutions.
+
+## Technique
+
+- From Duke64: raster IRQs, the music player, LZ packing, loading from disk, the test setup
+  (AUTO, HALT, flow and mechanics tests), NTSC from the start.
+- New: the stable raster for the side borders, a sprite multiplexer for the borders, the robot VM.
+- Python: a level file per puzzle (text) to binary data; a reference VM in Python equal to the 6502
+  one, which proves every puzzle can be solved, computes the par scores, and checks in tests that the
+  C64 and Python give the same result.
+
+## Steps
+
+| # | Step | Done when |
+|---|---|---|
+| 0 | Border test: top, bottom and sides open, sprites in them, stable on PAL and NTSC | a demo with an LED band edge to edge, tested in VICE (done) |
+| 1 | VM and editor: enter, run, step through; the Python reference VM | 3 test puzzles; C64 and Python agree |
+| 2 | Music: instructions as notes, the robot in time, a layer after a solution | a puzzle you can hear is right |
+| 3 | Zone 1 complete: graphics, intro picture, 6 puzzles, medals, saving | a playable demo, a first release |
+| 4 | Zones 2-5: new instructions, 24 puzzles, two robots | every puzzle proven solvable |
+| 5 | Finish: title, end symphony, help pages, `.d64`, release | the full version |
+
+## Risks
+
+- The side borders need cycle-exact timing, and sprites steal cycles there (solved in step 0 by
+  letting the sprite DMA keep the lines in step).
+- NTSC has 65 cycles a line and fewer border lines: separate delays and a shorter band (step 0).
+- Puzzle design is most of the work and decides whether the game is fun.
+- Border tricks can differ a little on a real C64: test on real hardware before a release.
