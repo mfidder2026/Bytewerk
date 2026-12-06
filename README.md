@@ -8,7 +8,7 @@ robot runs plays a note, so your program is also music. Written in 6502 assembly
 The intro, a short story without words told in seven scenes (English and Dutch), has its own
 folder: [intro/](intro/README.md).
 
-## Status: the whole game (steps 3-5)
+## Status: the whole game (steps 3-8)
 
 Thirty puzzles in five zones, one or two robots, medals, progress saved on disk, a title, help pages and
 an end. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
@@ -56,6 +56,12 @@ an end. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
   name's place while the robots run.
 
   ![the status strip](docs/status_strip.png)
+- **The side borders** carry copper bars from line 53 to 245, in the zone's colours (built around its wall
+  colour; the title has all of them, and the end the colours of the zone that plays). They roll down one
+  step with every row of the music. One raster IRQ every 4 lines (never on a bad line) writes `$d020` while
+  the beam draws the screen, where no border shows, so the bars need no stable raster and have no ragged
+  edge. On the lifts the arrow rises with the music: one of 4 frames ([tools/tiles.py](tools/tiles.py)) on
+  every eighth note.
 - **The keys:** `M` MOVE, `L` TURN L, `R` TURN R, `G` GRAB, `D` DROP, `S` IF SEE, `H` IF HOLD, `J` JUMP,
   `A` ADD, `U` SUB, `Z` IF ZERO, `W` WAIT (a letter inserts its instruction at the cursor);
   `+` / `-` change the argument, `DEL` deletes a line, CRSR down / up moves the cursor,

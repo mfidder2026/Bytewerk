@@ -39,6 +39,8 @@
 .const SPRSTAT = $3600          // the status strip: 8 sprites, pointers $d8-$df
 .const STATY = 12               // PAL: the status strip (rows 6-15: lines 19-28)
 .const TOPLINE = 29             // PAL: then the same sprites for the name
+.const BAR0 = 53                // the copper bars in the side borders: lines 53, 57, ... 245 (never a bad line)
+.const NBARS = 49
 .const SPREMPTY = $2400         // an empty sprite (pointer $90): NTSC, after the band
 .const FONT    = $3000
 .const SCREEN  = $0400
@@ -2230,6 +2232,8 @@ irqA: {
         sty zy
         lda #$13                // 24 rows, screen on, y scroll 3
         sta $d011
+        lda #0                  // the bars end: a black border below them
+        sta $d020
         lda #BANDY
     .for (var i = 0; i < 8; i++) {
         sta $d001 + i*2
@@ -2287,13 +2291,9 @@ irqOn: {
         jsr statCols
         jmp !++
 !:      jsr topPtrs
-!:      lda #<irqA
-        sta $fffe
-        lda #>irqA
-        sta $ffff
-        lda #LINEA
-        sta $d012
+!:      jsr barsOn
         asl $d019
+        jsr fxTick
         jsr mTick               // NTSC: the music here (after the band, line 35 comes too soon for it)
         lda za
         ldx zx
@@ -3473,7 +3473,60 @@ irqTop: {
         sty zy
         jsr topYC
         jsr topPtrs
-        lda #<irqA
+        jsr barsOn
+        asl $d019
+        jsr fxTick
+        lda za
+        ldx zx
+        ldy zy
+        rti
+}
+
+// =====================================================================
+//  copper bars in the side borders and the rising lifts (step 8)
+// =====================================================================
+
+// the first bar's IRQ (from irqTop on PAL, irqOn on NTSC)
+barsOn: {
+        lda #0
+        sta barK
+        lda #<irqBar
+        sta $fffe
+        lda #>irqBar
+        sta $ffff
+        lda #BAR0
+        sta $d012
+        rts
+}
+
+// lines 53, 57, ... 245: the border's colour for the next 4 lines. The write lands
+// while the beam draws the screen (cycles 16-55), where no border shows: no ragged edge.
+irqBar: {
+        sta za
+        stx zx
+        lda barK
+        clc
+        adc barRoll
+        and #15
+        ora barBase
+        tax
+        lda barPal,x
+        sta $d020
+        ldx barK
+nx:     inx
+        cpx #NBARS
+        beq last
+        lda barLine,x
+        cmp $d012               // late (the music on NTSC)? skip the lines gone by
+        beq nx
+        bcc nx
+        sta $d012
+        stx barK
+        asl $d019
+        lda za
+        ldx zx
+        rti
+last:   lda #<irqA
         sta $fffe
         lda #>irqA
         sta $ffff
@@ -3482,9 +3535,64 @@ irqTop: {
         asl $d019
         lda za
         ldx zx
-        ldy zy
         rti
 }
+
+// once a frame: the bars roll on with every row of the music, in the zone's colours
+// (the title: its own); the lift's arrow rises one frame on every eighth note
+fxTick: {
+        lda rowN
+        cmp fxRow
+        beq out
+        sta fxRow
+        dec barRoll             // the bars move down
+        ldx lvZone
+        lda mode
+        cmp #TITLE
+        bne !+
+        ldx #NZONES
+!:      txa
+        asl
+        asl
+        asl
+        asl
+        sta barBase
+        lda fxRow
+        lsr
+        and #3
+        cmp liftF
+        beq out
+        sta liftF
+        asl                     // A*32: the frame
+        asl
+        asl
+        asl
+        asl
+        tax
+        ldy #0
+!:      lda liftFrames,x
+        sta FONT + T_LIFT*8,y
+        inx
+        iny
+        cpy #32
+        bne !-
+out:    rts
+}
+
+barK:   .byte 0
+barRoll: .byte 0
+barBase: .byte 0
+fxRow:  .byte $ff
+liftF:  .byte 0
+barLine: .fill NBARS, BAR0 + i*4
+// 16 colours per zone (the bars' period: 64 lines), the title last; built around the zone's wall colour
+barPal: .byte 0,0,0,0,0,0,11,12,15,1,15,12,11,0,0,0      // loading bay: grey
+        .byte 0,0,0,0,0,0,9,8,10,7,10,8,9,0,0,0           // turning engine: orange
+        .byte 0,0,0,0,0,0,6,14,3,1,3,14,6,0,0,0           // sensor hall: light blue
+        .byte 0,0,0,0,0,0,11,5,13,1,13,5,11,0,0,0         // counting room: green
+        .byte 0,0,0,0,0,0,2,4,10,1,10,4,2,0,0,0           // the heart: purple
+        .byte 6,14,3,13,7,10,8,2,9,2,8,10,7,13,3,14       // the title: every colour
+liftFrames: LiftFrames()
 
 // at the start: an empty strip with the medal's shape
 statInit: {

@@ -256,7 +256,8 @@ def editor_test(c64, lvs):
     if not c64.wait("mode", 8):
         print("END: N after the last puzzle did not show the end")
         return False
-    if not c64.wait("lvZone", 4, 120) or c64.read("sfxI", 1)[0] == 0xff:
+    # lvZone is still 4 (the last puzzle's zone) when the end starts: first zone 1's turn, then zone 5's
+    if not c64.wait("lvZone", 0, 60) or not c64.wait("lvZone", 4, 120) or c64.read("sfxI", 1)[0] == 0xff:
         print("END: the robot did not play the solutions (zone %d)" % c64.read("lvZone", 1)[0])
         ok = False
     return ok

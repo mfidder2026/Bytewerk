@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """tiles.py - the playfield tiles of Bytewerk: 16 x 16 hires pixels each (2 x 2 characters), drawn here as text.
-Writes src/gen/tiles.asm (characters 128-163, after the ROM font at $3000) and build/preview_tiles.png.
+Writes src/gen/tiles.asm (characters 128-163, after the ROM font at $3000; also the lift's 4 frames) and
+build/preview_tiles.png.
 
 A tile has one colour (the colour RAM of its 4 characters) on black: # = on.
 """
@@ -232,6 +233,14 @@ def main():
     o.append(".macro Tiles() {")
     for i in range(0, len(data), 16):
         o.append("        .byte " + ", ".join("$%02x" % b for b in data[i:i + 16]))
+    o.append("}")
+    # the lift's arrow rises: 4 frames, its rows 4-11 rolled up by 2 each (one frame per eighth note)
+    o.append(".macro LiftFrames() {")
+    lift = TILES["LIFT"]
+    for f in range(4):
+        win = lift[4:12]
+        t = lift[:4] + win[2 * f:] + win[:2 * f] + lift[12:]
+        o.append("        .byte " + ", ".join("$%02x" % b for c in chars(t) for b in c))
     o.append("}")
     open(OUT, "w").write("\n".join(o) + "\n")
     im = Image.new("RGB", (len(TILES) * 18, 18), (30, 30, 60))

@@ -58,6 +58,7 @@ puzzle adds its melody to the zone's music.
 | 5 | Finish: title, end symphony, help pages, `.d64`, release | the full version (done: release 1.0) |
 | 6 | Sprites in the borders: the registers as lamps, an energy bar, the medal | in the top border on PAL and NTSC (done: the status strip; NTSC shows it instead of the name while running) |
 | 7 | The player's own symphony: every puzzle's best melody saved, played at the end | the end plays your solutions (done: 2 bars a puzzle, 12 bars a zone; `BYTEWERK.SAV` keeps them) |
+| 8 | Livelier screens: raster bars in the zone's colours, moving tiles | copper bars in the side borders and rising lifts on PAL and NTSC (done; the bitmaps were left out, see below) |
 
 ### What changed on the way
 
@@ -70,6 +71,9 @@ puzzle adds its melody to the zone's music.
 - The title is a logo of blocks in characters with the zones and medals under it, not a bitmap.
 - The end symphony first played a fixed figure per zone; since step 7 the robot plays the player's own
   solutions there (the first 32 sounds of each one, the first 16 at the end, 2 bars).
+- Step 8 put the raster bars in the side borders instead of behind the playfield (a colour change behind
+  the text would need a stable raster on every line), and the moving tiles are the lifts (the game has no
+  belts). The zone and title bitmaps stay out: the game stays one file.
 
 ## Risks
 
