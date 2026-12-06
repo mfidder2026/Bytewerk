@@ -8,7 +8,7 @@ robot runs plays a note, so your program is also music. Written in 6502 assembly
 The intro, a short story without words told in seven scenes (English and Dutch), has its own
 folder: [intro/](intro/README.md).
 
-## Status: the whole game (steps 3-9)
+## Status: the whole game (steps 3-10)
 
 Thirty puzzles in five zones, one or two robots, medals, progress saved on disk, a title, help pages, an
 end, and a workshop where you build rooms of your own. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
@@ -41,8 +41,9 @@ end, and a workshop where you build rooms of your own. `build/bytewerk.d64` hold
   puzzle or leave the workshop (the KERNAL saves it; the music and the band wait meanwhile) and loaded at the
   start. Older saves still load: `BW1` (1.0, medals only) and `BW2` (medals and melodies) keep the
   workshop's first room.
-- **The screens:** the title (the logo in blocks, the zones with a block per puzzle in its medal's
-  colour; `F1` play from the first unsolved puzzle, `F3` four help pages, `F5` the workshop), a card per zone, and after the
+- **The screens:** the title (the logo in bevelled chrome blocks, the zones with a lamp per puzzle in its medal's
+  colour, and a robot that carries crates to a lift in time with the music; `F1` play from the first unsolved
+  puzzle, `F3` four help pages, `F5` the workshop), a card per zone, and after the
   last puzzle the end: the machine's symphony. Every zone plays 12 bars on its own chords (calm, groove,
   drive) while the robot plays your own solutions, 2 bars each, in the zone's chords, and the puzzle's block
   lights up white (an unsolved puzzle rests); then the title's tune. The zones light up one by one. `RUN/STOP` goes back to the title. Texts: [tools/texts.py](tools/texts.py).
@@ -56,6 +57,17 @@ end, and a workshop where you build rooms of your own. `build/bytewerk.d64` hold
   grid + 4 x item) and built into a puzzle's record when you test it.
 
   ![the workshop](docs/workshop.png)
+- **The graphics** (step 10) run in multicolour character mode: a tile of 2 x 2 characters is 8 x 16 wide
+  pixels in four colours, the black background, the zone's dark colour (`$d022`: shadows), light grey (`$d023`:
+  metal, highlights) and the tile's own colour (crates red or cyan, the robot's chest, the lift's yellow arrow).
+  Every zone has its own wall (grey bricks, brass plates with a gear, blue panels with lamps, rails with green
+  beads, purple pipes with red rings) and dark colour; the robot is seen from above, with tracks, a lamp in front
+  and a chest in the colour of what it holds (robot B green). Text keeps colours 0-7 (8-15 would make it a
+  multicolour character). The characters 64-127 hold the logo's blocks (each one lit or in shadow by its
+  neighbours), the medal lamps, the workshop's cursor and the pipe between the room and the program. All of it is
+  drawn as text in [tools/tiles.py](tools/tiles.py), which also writes `build/preview_tiles.png`:
+
+  ![the tiles in every zone's colours](docs/tiles.png)
 - **The puzzle screen:** the task on top, the room on the left (tiles of 2 x 2 characters), the program
   on the right (`PROGRAM A` / `B` with two robots) with the line that runs next marked, the puzzle's
   number, lines and steps against the par, and the best medal. The puzzle's name is in the top border; the
@@ -157,6 +169,7 @@ python tools/build.py                                   # tiles, levels, music, 
 python tools/vmtest.py                                  # C64 and Python VM agree (VICE); --ntsc
 python tools/savetest.py                                # saving and loading on the .d64 (VICE, 1541); --ntsc
 python tools/wstest.py                                  # the workshop: build, test and run a room (VICE); --ntsc
+python tools/gallery.py                                 # a screenshot of every screen, build/shot/gallery_pal.png; --ntsc
 python tools/solve.py levels/z1_03_turn_around.txt     # the shortest straight program of a puzzle
 python tools/levels.py --show                           # every puzzle's solution step by step
 python tools/build.py --src bordertest                  # step 0: build/bordertest.prg

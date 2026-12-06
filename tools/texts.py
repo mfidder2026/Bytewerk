@@ -12,17 +12,20 @@ import levels  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "src", "gen", "texts.asm")
-BLOCK = 180                      # T_BLOCK (tools/tiles.py): the logo's block
+import tiles  # noqa: E402
+LOGO0 = tiles.SMALL + 4 + list(tiles.SMALLS).index("LOGO0")   # the logo's blocks: LOGO0 + their neighbours
 
-# the logo: BYTEWERK in blocks, 5 rows of 40 characters (W is 5 wide, the others 4, one column between them)
+# the logo: BYTEWERK in blocks, 5 rows of 40 characters (W is 5 wide, the others 4, one column between them).
+# The blocks join their neighbours up, down, left and right (tools/tiles.py: logo_block), so the letters have
+# no diagonals.
 FONT = {
-    "B": ["###.", "#..#", "###.", "#..#", "###."],
-    "Y": ["#..#", "#..#", ".##.", ".##.", ".##."],
+    "B": ["###.", "#..#", "####", "#..#", "####"],
+    "Y": ["#..#", "#..#", "####", ".##.", ".##."],
     "T": ["####", ".##.", ".##.", ".##.", ".##."],
     "E": ["####", "#...", "###.", "#...", "####"],
-    "W": ["#...#", "#...#", "#.#.#", "##.##", "#...#"],
-    "R": ["###.", "#..#", "###.", "#.#.", "#..#"],
-    "K": ["#..#", "#.#.", "##..", "#.#.", "#..#"],
+    "W": ["#...#", "#...#", "#.#.#", "#.#.#", "#####"],
+    "R": ["###.", "#..#", "####", "#.#.", "#.##"],
+    "K": ["#.##", "#.#.", "###.", "#.#.", "#.##"],
 }
 
 # the zone cards: what is new in the zone (at most 34 characters a line, 6 lines)
@@ -156,16 +159,29 @@ def line(text, width, centre=False):
     return [code(c) for c in text]
 
 
-def logo():
-    rows = []
+def logo_grid():
+    grid = []
     for y in range(5):
         r = []
         for i, ch in enumerate("BYTEWERK"):
             if i:
-                r.append(32)
-            r += [BLOCK if c == "#" else 32 for c in FONT[ch][y]]
+                r.append(0)
+            r += [1 if c == "#" else 0 for c in FONT[ch][y]]
         assert len(r) == 40, len(r)
-        rows += r
+        grid.append(r)
+    return grid
+
+
+def logo():
+    g = logo_grid()
+    rows = []
+    for y in range(5):
+        for x in range(40):
+            if not g[y][x]:
+                rows.append(32)
+                continue
+            rows.append(LOGO0 + (1 if y > 0 and g[y - 1][x] else 0) + (2 if y < 4 and g[y + 1][x] else 0) +
+                        (4 if x > 0 and g[y][x - 1] else 0) + (8 if x < 39 and g[y][x + 1] else 0))
     return rows
 
 

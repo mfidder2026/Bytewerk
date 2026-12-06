@@ -11,7 +11,8 @@
 //  in VICE through testCmd (see testHook).
 //
 //  Memory (VIC bank 0): screen $0400, code $0810-$1fff, sprites $2000-$23ff,
-//  characters $3000 (0-127 the ROM font, 128-163 the tiles), data $4000.
+//  characters $3000 (0-63 the ROM font, 64-127 small characters, 128-179 the
+//  multicolour tiles: tools/tiles.py), data $4000.
 // =====================================================================
 
 .encoding "screencode_upper"
@@ -88,10 +89,15 @@
 // the screen layout
 .const PROGROW = 2              // the program: rows 2-17
 .const PROGCOL = 23             // column 23 the marker, 24-39 the line
-.const C_LINE = 15
-.const C_DIM = 11
+.const TB_L = 6                 // the title's robot walks columns 6 ... 32 (the lift at 4, the crate at 34)
+.const TB_R = 32
+// text colours: 0-7 only (the screen is in multicolour mode, where colour RAM 8-15 makes a multicolour character)
+.const C_LINE = 1               // a program line
+.const C_NUM = 3                // its number
+.const C_HEAD = 3               // the panel's labels
+.const C_DIM = 6                // the empty lines, the keys
 .const C_CURSOR = 7
-.const C_PC = 13
+.const C_PC = 5
 
 // a puzzle's record (tools/levels.py)
 .const LVHEAD = 14
@@ -211,17 +217,13 @@ start:  jsr loadGame            // the KERNAL is still on
         sta $dd0d
         lda $dc0d
         lda $dd0d
-        lda #$33                // the character ROM at $d000
+        lda #$33                // the character ROM at $d000: its letters, digits and signs (0-63)
         sta $01
         ldx #0
 !:      lda $d000,x
         sta FONT,x
         lda $d100,x
         sta FONT+$100,x
-        lda $d200,x
-        sta FONT+$200,x
-        lda $d300,x
-        sta FONT+$300,x
         inx
         bne !-
         lda #$35                // KERNAL and BASIC off, I/O on
@@ -249,7 +251,7 @@ start:  jsr loadGame            // the KERNAL is still on
         sta lastKey
         lda #$1b
         sta $d011
-        lda #$c8                // 40 columns, no x scroll
+        lda #$d8                // multicolour characters, 40 columns, no x scroll
         sta $d016
         lda #$1c                // screen $0400, characters $3000
         sta $d018
@@ -322,6 +324,10 @@ main:   lda frame
         cmp #WSHOP
         bne !+
         jsr wsTick
+!:      lda mode
+        cmp #TITLE
+        bne !+
+        jsr titleTick
 !:
         lda dirty
         beq !+
@@ -1828,13 +1834,13 @@ drawAll: {
         sta SCREEN,x
         dex
         bpl !-
-        Print(PROGROW-1, PROGCOL+1, txtProg, 16, C_DIM)
+        Print(PROGROW-1, PROGCOL+1, txtProg, 16, C_HEAD)
         Print(19, 24, txtHead, 16, C_DIM)
-        Print(20, 24, txtLines, 5, C_LINE)
-        Print(21, 24, txtSteps, 5, C_LINE)
+        Print(20, 24, txtLines, 5, C_HEAD)
+        Print(21, 24, txtSteps, 5, C_HEAD)
         Print(24, 0, txtHelp, 40, C_DIM)
-        Print(18, 24, txtPuzzle, 16, C_DIM)
-        Print(22, 24, txtBest, 5, C_LINE)
+        Print(18, 24, txtPuzzle, 16, C_HEAD)
+        Print(22, 24, txtBest, 5, C_HEAD)
         lda #1
         sta colr
         lda #0
@@ -1847,14 +1853,16 @@ drawAll: {
         lda lvl
         cmp #NLEVELS
         bcc !+
-        Print(18, 24, txtWsHead, 16, C_DIM)
-!:      jsr drawRoom
+        Print(18, 24, txtWsHead, 16, C_HEAD)
+!:      jsr drawPipe
+        jsr drawRoom
         jsr drawProg
         jmp drawStatus
 }
 
 // the room: a tile of 2 x 2 characters per cell
 drawRoom: {
+        jsr zonePal
         lda #0
         sta t1                  // y
 ly:     lda t1
@@ -1925,6 +1933,55 @@ lx:     ldx t2
         rts
 }
 
+// a pipe down column 22 between the room and the panel (rows 1-23), with joints in the zone's colour
+drawPipe: {
+        ldx #23
+loop:   ldy rowLo,x
+        sty sp
+        sty cp
+        lda rowHi,x
+        sta sp+1
+        clc
+        adc #>($d800-SCREEN)
+        sta cp+1
+        ldy #22
+        lda #C_PIPEV
+        cpx #1
+        beq j
+        cpx #12
+        beq j
+        cpx #23
+        bne put
+j:      lda #C_PIPEJ
+put:    sta (sp),y
+        ldy lvZone
+        lda zoneWallMC,y
+        ldy #22
+        sta (cp),y
+        dex
+        bne loop
+        rts
+}
+
+// the zone's two shared colours ($d022 dark, $d023 light: tools/tiles.py)
+zonePal: {
+        ldx lvZone
+        lda zoneD022,x
+        sta $d022
+        lda zoneD023,x
+        sta $d023
+        rts
+}
+
+// the title's and the end's
+titlePal: {
+        lda #TD022
+        sta $d022
+        lda #TD023
+        sta $d023
+        rts
+}
+
 // cell X: A = its tile's first character, colr = its colour
 cellTile: {
         cpx botPos              // robot A
@@ -1952,7 +2009,7 @@ cell:   lda grid,x
         cmp #1
         bne !+
         ldy lvZone              // the zone's wall
-        lda zoneWallCol,y
+        lda zoneWallMC,y
         sta colr
         lda zoneWall,y
         rts
@@ -1968,7 +2025,7 @@ cr:     lda #T_CRATE
         rts
 !:      lda grid,x
         beq fl
-        lda #7
+        lda #MC_LIFT
         sta colr
         lda #T_LIFT
         rts
@@ -2107,7 +2164,15 @@ put:    lda t1
         sta (cp),y
         dey
         bpl !-
-        inc t1
+        lda colr                // a plain line: its number in another colour
+        cmp #C_LINE
+        bne !+
+        lda #C_NUM
+        ldy #2
+        sta (cp),y
+        dey
+        sta (cp),y
+!:      inc t1
         lda t1
         cmp #16
         beq !+
@@ -2168,7 +2233,7 @@ w:      sta SCREEN + 20*40 + 35,x
         bpl w
 !:      ldx lvl                 // the best medal
         ldy medal,x
-        lda medalCol,y
+        lda medalTxtCol,y
         sta colr
         lda r6,y
         tay
@@ -2520,8 +2585,11 @@ pal:    rts
 .errorif * > FONT, "the player runs into the characters at $3000"
 
 // =====================================================================
+*=FONT+$200 "Small characters"
+        Smalls()                // 64-127: the logo's blocks, the lamps, the cursor, the pipes
+
 *=FONT+$400 "Tiles"
-        Tiles()
+        Tiles()                 // 128-191
 
 // =====================================================================
 *=$4000 "Data"
@@ -2645,11 +2713,14 @@ rptKey:     .fill 64, (i == K_DEL || i == K_DOWN || i == K_PLUS || i == K_MINUS)
 rowSel:     .fill 8, 255 - (1 << i)
 rowMask:    .byte $ff, $7f, $ff, $ff, $ff, $ff, $ef, $ff    // without the SHIFT keys
 
-holdCol:    .byte 1, 10, 14     // the robot (holding nothing, red, blue), the crates
-holdColB:   .byte 13, 10, 14    // robot B
+holdCol:    .byte MC_ROBA, MC_RED, MC_BLUE  // the robot (holding nothing, red, blue), the crates
+holdColB:   .byte MC_ROBB, MC_RED, MC_BLUE  // robot B
 zoneWall:   .byte T_WALL, T_WALL2, T_WALL3, T_WALL4, T_WALL5    // per zone
-zoneWallCol: .byte 12, 8, 14, 5, 4
-zoneFloorCol: .byte 11, 11, 6, 11, 11
+zoneWallMC: .fill 5, ZWALL.get(i)   // its wall's colour RAM (multicolour, tools/tiles.py)
+zoneFloorCol: .fill 5, ZFLOOR.get(i)
+zoneD022:   .fill 5, ZD022.get(i)
+zoneD023:   .fill 5, ZD023.get(i)
+zoneTxtCol: .byte 1, 7, 3, 5, 4     // its name at the end
 cardZone:   .byte $ff           // the zone whose card was shown last
 helpPg:     .byte 0
 endBar:     .byte 0
@@ -2668,7 +2739,10 @@ txtSteps:   .text "STEPS"
 txtPuzzle:  .text "PUZZLE     OF 30"
 txtBest:    .text "BEST "
 medalText:  .text "  -   BRONZESILVER GOLD "
-medalCol:   .byte 11, 8, 15, 7
+medalCol:   .byte 11, 8, 15, 7      // the sprites' (the status strip)
+medalTxtCol: .byte 6, 2, 1, 7       // the text's (0-7)
+medalLamp:  .byte C_LAMPE, C_LAMPO, C_LAMPS, C_LAMPO   // the title's lamps: none, bronze, silver, gold
+medalLampCol: .byte 8+1, 8+2, 8+1, 8+7
 r6:         .byte 0, 6, 12, 18
 txtHelp:    .text "F1 RUN F3 FAST F5 STEP F7 STOP N P LEVEL"
 modeText:   .text "EDIT            "
@@ -2678,7 +2752,7 @@ modeText:   .text "EDIT            "
             .text "SOLVED!         "
             .text "NOT SOLVED      "
             .text "TOO MANY STEPS  "
-modeCol:    .byte 1, 13, 13, 13, 5, 10, 8
+modeCol:    .byte 1, 5, 5, 5, 7, 2, 2
 
 // the band's texts per mode (modeIdx)
 bandEdit0:  .text "TYPE A PROGRAM:  M MOVE  L TURN LEFT  R TURN RIGHT  G GRAB  D DROP  -  "
@@ -2998,8 +3072,9 @@ showCard: {
         lda #CARD
         sta mode
         jsr clearScr
+        jsr zonePal
         ldx lvZone
-        lda zoneWallCol,x
+        lda zoneWallMC,x
         sta colr
         lda zoneWall,x
         jsr frameTiles
@@ -3039,7 +3114,7 @@ showCard: {
         sta tp
         lda cardHi,x
         sta tp+1
-        lda #15
+        lda #3
         sta colr
         lda #10
         sta t1
@@ -3057,7 +3132,7 @@ showCard: {
         sta tp
         lda #>txtSpace
         sta tp+1
-        lda #11
+        lda #C_DIM
         sta colr
         lda #18
         ldx #18
@@ -3164,12 +3239,12 @@ med:    ldx t3
         tay
         jsr rowCol
         ldy #0
-        lda #T_BLOCK
-        sta (sp),y
         ldx t3
         lda medal,x
         tax
-        lda medalCol,x
+        lda medalLamp,x
+        sta (sp),y
+        lda medalLampCol,x
         sta (cp),y
         inc t1
         inc t3
@@ -3187,13 +3262,14 @@ showTitle: {
         lda #SEC_TITLE
         jsr playSect
         jsr clearScr
+        jsr titlePal
         jsr drawLogo
         jsr drawZones
         lda #<txtSub
         sta tp
         lda #>txtSub
         sta tp+1
-        lda #12
+        lda #3
         sta colr
         lda #34
         ldx #8
@@ -3209,6 +3285,29 @@ showTitle: {
         ldx #18
         ldy #1
         jsr printAt
+        lda #6                  // the scene: the robot at the lift, a crate waiting at the other end
+        sta tbX
+        lda #2
+        sta tbDir
+        lda #0
+        sta tbHold
+        lda #T_CRATEL
+        sta tbLift
+        lda #TB_L-4             // the ground under it: bricks
+        sta t3
+!:      lda #ZWALL.get(0)
+        sta colr
+        lda #T_WALL
+        ldx #22
+        ldy t3
+        jsr putTile
+        lda t3
+        clc
+        adc #2
+        sta t3
+        cmp #TB_R+6
+        bne !-
+        jsr titleDraw
         lda #<txtTitleName
         sta tp
         lda #>txtTitleName
@@ -3236,6 +3335,14 @@ showHelp: {
         ldx #2
         ldy #1
         jsr printAt
+        jsr titlePal
+        ldx #37                 // a pipe under the heading
+!:      lda #C_PIPEH
+        sta SCREEN + 3*40 + 1,x
+        lda #8+1
+        sta $d800 + 3*40 + 1,x
+        dex
+        bpl !-
         lda #1
         sta colr
         lda #4
@@ -3267,13 +3374,14 @@ showEnd: {
         lda #SEC_END
         jsr playSect
         jsr clearScr
+        jsr titlePal
         jsr drawLogo
         jsr drawZones
         lda #<endText
         sta tp
         lda #>endText
         sta tp+1
-        lda #15
+        lda #3
         sta colr
         lda #17
         sta t1
@@ -3321,11 +3429,11 @@ endTick: {
         lda #0
         sta t1
 z:      ldx t1
-        lda #11
+        lda #C_DIM
         cpx t3
         beq on
         bcs dim
-on:     lda zoneWallCol,x
+on:     lda zoneTxtCol,x
 dim:    pha
         txa
         clc
@@ -3386,12 +3494,16 @@ z:      lda t2
         jsr rowCol
         ldy #0
 b:      ldx t1
-        lda #1
+        lda #C_LAMPO            // the one that plays: a white lamp
+        sta (sp),y
+        lda #8+1
         cpx t0
         beq c
         lda medal,x
         tax
-        lda medalCol,x
+        lda medalLamp,x
+        sta (sp),y
+        lda medalLampCol,x
 c:      sta (cp),y
         inc t1
         iny
@@ -3443,6 +3555,99 @@ lo:     and #15
 out:    rts
 }
 
+// the title's scene (rows 20-21): a robot carries crates from the right to the lift on the left, a step on
+// every eighth note of the music
+titleTick: {
+        lda rowN
+        cmp tbRow
+        beq out
+        sta tbRow
+        lsr
+        bcs out
+        lda tbX
+        clc
+        adc tbDir
+        sta tbX
+        cmp #TB_R               // at the crate: grab it, the lift is empty again
+        bne !+
+        lda #1
+        sta tbHold
+        lda #T_LIFT
+        sta tbLift
+        lda #$fe
+        sta tbDir
+        bne d
+!:      cmp #TB_L               // at the lift: drop it, a new crate comes in
+        bne d
+        lda #0
+        sta tbHold
+        lda #T_CRATEL
+        sta tbLift
+        lda #2
+        sta tbDir
+d:      jmp titleDraw
+out:    rts
+}
+
+titleDraw: {
+        lda #ZWALL.get(0)
+        sta colr
+        lda #T_WALL
+        ldx #20
+        ldy #TB_L-4
+        jsr putTile
+        lda #T_WALL
+        ldx #20
+        ldy #TB_R+4
+        jsr putTile
+        lda #TB_L
+        sta t3
+!:      lda #ZFLOOR.get(0)
+        sta colr
+        lda #T_FLOOR
+        ldx t3
+        cpx #TB_R+2             // the crate's place: a crate while the robot is empty-handed
+        bne f
+        ldx tbHold
+        bne f
+        lda #MC_RED
+        sta colr
+        lda #T_CRATE
+f:      ldx t3
+        cpx tbX
+        bne p
+        ldx tbHold
+        lda holdCol,x
+        sta colr
+        lda #T_ROBOTE
+        ldx tbDir
+        bpl p
+        lda #T_ROBOTW
+p:      ldx #20
+        ldy t3
+        jsr putTile
+        lda t3
+        clc
+        adc #2
+        sta t3
+        cmp #TB_R+4
+        bne !-
+        lda tbLift              // the lift, with or without a crate on it
+        ldx #MC_LIFT
+        cmp #T_LIFT
+        beq !+
+        ldx #MC_RED
+!:      stx colr
+        ldx #20
+        ldy #TB_L-2
+        jmp putTile
+}
+tbX:    .byte 6
+tbDir:  .byte 2
+tbHold: .byte 0
+tbLift: .byte 0
+tbRow:  .byte 0
+
 txtZone:    .text "ZONE  "
 txtSpace:   .text "SPACE: TO THE ROOM"
 txtSub:     .text "PROGRAM THE MACHINE, ROOM BY ROOM "
@@ -3450,7 +3655,7 @@ txtKeys:    .text "F1 PLAY   F3 HOW TO PLAY   F5 WORKSHOP"
 txtTitleName: .text "BYTEWERK                "
 txtHelpName: .text "HOW TO PLAY             "
 txtEndName: .text "IT IS ALIVE             "
-logoCols:   .byte 1, 7, 15, 12, 11, 12, 15, 7
+logoCols:   .byte 8+1, 8+7, 8+7, 8+7, 8+7, 8+7, 8+7, 8+1     // the logo's lit edges (multicolour)
 bandCard:   .text "SPACE: ON TO THE ROOM  -  RUN/STOP: THE TITLE  -  "
             .byte 0
 bandTitle:  .text "BYTEWERK  -  THE MACHINE NEEDS PROGRAMS, AND EVERY LINE YOU WRITE IS A NOTE IN ITS MUSIC  -  "
@@ -3550,7 +3755,7 @@ wsEdit: {
         sta tp+1
         lda #2
         sta t1
-!:      lda #15
+!:      lda #3
         sta colr
         lda #16
         ldx t1
@@ -3588,6 +3793,7 @@ wsShow: {
         bpl !-
         lda #0
         sta wsBlink
+        jsr drawPipe
         jmp drawRoom
 }
 
@@ -3870,18 +4076,24 @@ on:     lda wsCY                // row oy + 2 (cy + 1), column ox + 2 (cx + 1)
         adc rowLo,x
         sta cp
         lda rowHi,x
+        adc #0
+        sta sp+1
         adc #>($d800-SCREEN)
         sta cp+1
-        lda #1
-        ldy #0
+        lda cp
+        sta sp
+        ldx #3
+!:      ldy cOff,x
+        lda #8+1
         sta (cp),y
-        iny
-        sta (cp),y
-        ldy #40
-        sta (cp),y
-        iny
-        sta (cp),y
+        txa
+        clc
+        adc #C_CURSORT
+        sta (sp),y
+        dex
+        bpl !-
 out:    rts
+cOff:   .byte 0, 1, 40, 41
 }
 
 // F1: test the room - if a crate of the goal's kind is still off a lift
