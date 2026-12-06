@@ -32,6 +32,7 @@ VS = os.path.join(ROOT, "build", "bytewerk.vs")
 KEYS = {"MOVE": 36, "TURN L": 42, "TURN R": 17, "GRAB": 26, "DROP": 18, "IF SEE": 13, "IF HOLD": 29, "JUMP": 34,
         "ADD": 10, "SUB": 30, "IF ZERO": 12, "WAIT": 9}
 K_DEL, K_RIGHT, K_DOWN, K_F3, K_PLUS, K_MINUS, SHIFT = 0, 2, 7, 5, 40, 43, 0x80
+K_N = 39
 DEF_ARG = {6: 2, 7: 2, 8: 0, 9: 1, 10: 1}
 
 
@@ -232,6 +233,12 @@ def editor_test(c64, lvs):
             print("SOUNDS %s: C64 %s, Python %s" % (lv["file"], [vm.SOUNDS[s] for s in got],
                                                    [vm.SOUNDS[s] for s in want]))
             ok = False
+        # the melody kept for the end (2 sounds per byte; a shorter melody repeats)
+        seq = [want[i % len(want)] for i in range(32)] if want else [0] * 32
+        packed = [seq[2 * i] << 4 | seq[2 * i + 1] for i in range(16)]
+        if c64.read("melody", 16, 16 * n) != packed:
+            print("MELODY %s: C64 %s, want %s" % (lv["file"], c64.read("melody", 16, 16 * n), packed))
+            ok = False
         # the zone's music grows with the puzzles solved in the zone; the reference solution is gold
         z = lv["zone"] - 1
         k = sum(1 for o in lvs[:n + 1] if o["zone"] == lv["zone"])
@@ -243,6 +250,15 @@ def editor_test(c64, lvs):
         if medal != 3:
             print("MEDAL %s: %d, want 3 (gold)" % (lv["file"], medal))
             ok = False
+    # N after the last puzzle: the end, where the robot plays the solutions zone by zone
+    c64.write([("sfxI", [0xff])])
+    c64.keys([K_N])
+    if not c64.wait("mode", 8):
+        print("END: N after the last puzzle did not show the end")
+        return False
+    if not c64.wait("lvZone", 4, 120) or c64.read("sfxI", 1)[0] == 0xff:
+        print("END: the robot did not play the solutions (zone %d)" % c64.read("lvZone", 1)[0])
+        ok = False
     return ok
 
 
@@ -296,7 +312,7 @@ def main():
                     c64.mon.run(['screenshot "%s" 2' % png])
             print("%-28s %3d of %3d programs agree" % (lv["file"], ok, len(progs)))
         if editor_test(c64, lvs):
-            print("editor: %d solutions typed with keys, all solved (gold); their melodies and the music agree" % len(lvs))
+            print("editor: %d solutions typed with keys, all solved (gold); their melodies and the music agree; the end plays them" % len(lvs))
         else:
             fails += 1
         if mon.pokes:

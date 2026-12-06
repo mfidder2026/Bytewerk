@@ -57,6 +57,7 @@ puzzle adds its melody to the zone's music.
 | 4 | Zones 2-5: new instructions, 24 puzzles, two robots | every puzzle proven solvable (done: 30 puzzles, the two-robot VM in Python and 6502 agree) |
 | 5 | Finish: title, end symphony, help pages, `.d64`, release | the full version (done: release 1.0) |
 | 6 | Sprites in the borders: the registers as lamps, an energy bar, the medal | in the top border on PAL and NTSC (done: the status strip; NTSC shows it instead of the name while running) |
+| 7 | The player's own symphony: every puzzle's best melody saved, played at the end | the end plays your solutions (done: 2 bars a puzzle, 12 bars a zone; `BYTEWERK.SAV` keeps them) |
 
 ### What changed on the way
 
@@ -67,8 +68,8 @@ puzzle adds its melody to the zone's music.
 - The zone intros are cards of characters (the zone's wall as a frame, its name, what is new) instead
   of bitmaps loaded from disk: the game is one file, and only the progress needs the disk.
 - The title is a logo of blocks in characters with the zones and medals under it, not a bitmap.
-- The end symphony plays every zone's chords with a figure on them and then the title's tune; the
-  player's own solutions are not kept, so they are not in it.
+- The end symphony first played a fixed figure per zone; since step 7 the robot plays the player's own
+  solutions there (the first 32 sounds of each one, the first 16 at the end, 2 bars).
 
 ## Risks
 

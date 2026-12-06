@@ -91,7 +91,11 @@ def main():
             ok = False
         for n in (0, 1):
             solve_and_save(c64, n)
+        melodies = c64.read("melody", 32)
         print("solved puzzles 1 and 2, saved twice")
+        if not any(melodies[:16]) or not any(melodies[16:]):
+            print("FAIL: no melodies kept: %s" % melodies)
+            ok = False
     finally:
         quit_vice(vice, c64)
 
@@ -109,6 +113,9 @@ def main():
         print("loaded again: mark %r, medals of puzzles 1-3: %s" % (mark, got))
         if got != [3, 3, 0]:
             ok = False
+        if c64.read("melody", 32) != melodies:
+            print("FAIL: the melodies did not come back")
+            ok = False
         # F1 on the title: the first unsolved puzzle (3), its zone's card, then the room
         c64.keys([K_F1])
         assert c64.wait("mode", CARD), "F1: no zone card"
@@ -121,6 +128,24 @@ def main():
         lvl = c64.read("lvl", 1)[0]
         print("N four times from there: puzzle %d" % (lvl + 1))
         if lvl != 3:
+            ok = False
+    finally:
+        quit_vice(vice, c64)
+    # a save of version 1.0 ("BW1", the medals only) still loads, and is saved as "BW2" from then on
+    old = os.path.join(ROOT, "build", "savetest_bw1.d64")
+    shutil.copy(D64, old)
+    sav = os.path.join(ROOT, "build", "bytewerk_bw1.sav")
+    base = vmtest.symbols()["saveBuf"]
+    with open(sav, "wb") as f:
+        f.write(bytes([base & 255, base >> 8, 2, 23, ord("1")] + [3, 2, 1] + [0] * 27))
+    subprocess.run([os.environ.get("C1541", "c1541"), "-attach", old, "-write", sav, "bytewerk.sav"],
+                   capture_output=True)
+    vice, c64 = run_vice(old, a.ntsc)
+    try:
+        got = c64.read("medal", 4)
+        mark = c64.read("saveBuf", 3)
+        print("a 1.0 save: medals %s, mark now %s" % (got, mark))
+        if got != [3, 2, 1, 0] or mark != [2, 23, 50] or any(c64.read("melody", 64)):
             ok = False
     finally:
         quit_vice(vice, c64)

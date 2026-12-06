@@ -138,6 +138,7 @@
 .label tg      = $39            // isGoal: the item
 .label pp      = $3a            // 2: the program of the robot that runs
 .label amax    = $3c            // argLine: the largest argument
+.label mel     = $3d            // 2: a puzzle's melody
 // the player (intro/src/player.asm)
 .label mpp     = $40
 .label mop     = $42
@@ -1112,12 +1113,19 @@ loadGame: {
         ldy #>saveBuf
         jsr LOAD
         bcs bad
-        ldx #2
+        ldx #1
 !:      lda saveBuf,x
         cmp mark,x
         bne bad
         dex
         bpl !-
+        lda saveBuf+2
+        cmp #'1'
+        beq !+
+        cmp #'2'
+        bne bad
+!:      lda mark+2              // saved again as BW2
+        sta saveBuf+2
         rts
 bad:    ldx #2                  // no progress
 !:      lda mark,x
@@ -1193,7 +1201,7 @@ saveGame: {
 out:    rts
 }
 
-mark:       .text "BW1"
+mark:       .text "BW2"           // "BW1" (1.0: the medals, no melodies) loads too
 .encoding "petscii_upper"       // what the drive reads
 fnName:     .text "BYTEWERK.SAV"
 .label fnLen = * - fnName
@@ -1254,10 +1262,15 @@ f:      cmp #FAST
         stx lastSnd
         jmp robotNote
 d:      cmp #DONE
-        bne out
+        bne e
         bit t3
         bpl out
         jmp layerTick
+e:      cmp #ENDM
+        bne out
+        bit t3
+        bpl out
+        jmp endNote
 out:    rts
 }
 
@@ -1319,21 +1332,79 @@ wonLevel: {
         bcc ok
         beq ok
 miss:   dec lastMedal
-ok:     ldx lvl                 // the best one is kept (and saved)
+ok:     ldx lvl                 // the best one is kept (and saved), with its melody
         lda lastMedal
         cmp medal,x
-        bcc !+
-        beq !+
+        bcc keep
+        beq same
         sta medal,x
+new:    jsr packMel
         lda #1
         sta saveReq
-!:      jsr music
+        bne keep
+same:   txa                     // as good as the best: its melody only if there is none yet (a 1.0 save)
+        jsr melPtr
+        ldy #15
+        lda #0
+!:      ora (mel),y
+        dey
+        bpl !-
+        tay
+        beq new
+keep:   jsr music
         lda #SFX_SOLVED
         jsr sfxRun
         lda #LAYERWAIT
         sta layerW
         lda #0
         sta layerI
+        rts
+}
+
+// the melody of this run (layer, its first 32 sounds; a shorter one repeats) as puzzle lvl's melody
+packMel: {
+        lda lvl
+        jsr melPtr
+        ldx #0
+        ldy #0
+!:      lda layer,x
+        asl
+        asl
+        asl
+        asl
+        sta t0
+        jsr next
+        lda layer,x
+        ora t0
+        sta (mel),y
+        jsr next
+        iny
+        cpy #16
+        bne !-
+        rts
+next:   inx
+        cpx layerN
+        bcc !+
+        ldx #0
+!:      rts
+}
+
+// mel = the melody of puzzle A
+melPtr: {
+        sta mel
+        lda #0
+        sta mel+1
+    .for (var i = 0; i < 4; i++) {
+        asl mel
+        rol mel+1
+    }
+        lda mel
+        clc
+        adc #<melody
+        sta mel
+        lda mel+1
+        adc #>melody
+        sta mel+1
         rts
 }
 
@@ -2483,9 +2554,10 @@ layerN:     .byte 0
 layerI:     .byte 0
 layerW:     .byte 0
 // the progress, saved to disk as BYTEWERK.SAV: a mark, then the best medal per puzzle
-saveBuf:    .text "BW1"
+saveBuf:    .text "BW2"
 medal:      .fill 32, 0         // (NLEVELS used) 0 none, 1 bronze, 2 silver, 3 gold
-.label saveEnd = medal + NLEVELS
+melody:     .fill 32*16, 0      // per puzzle: the melody of its best solution, 32 sounds, 2 per byte (high 4 bits first)
+.label saveEnd = melody + NLEVELS*16
 .errorif NLEVELS != 30, "txtPuzzle says OF 30"
 lastMedal:  .byte 0             // the medal of the last solution: 1 bronze, 2 silver, 3 gold
 saveReq:    .byte 0             // a better medal: save before the next puzzle
@@ -3182,15 +3254,24 @@ showEnd: {
         jmp setBand
 }
 
-// every frame at the end: on a new bar, the zones up to this one in their colours (the rest dim)
+// every frame at the end: on a new bar, the zones up to this one in their colours (the rest dim), and the
+// block of the puzzle whose melody plays in white
 endTick: {
         lda sbar
         cmp endBar
         beq out
         sta endBar
+        jsr endPos
+        stx t3                  // the zone of this bar (5: the finale, all of them)
         lsr
-        lsr
-        sta t3                  // the zone of these four bars (5, 6: all of them)
+        sta t0
+        lda #$ff
+        cpx #5
+        bcs !+
+        jsr times6
+        adc t0
+!:      sta t0                  // the puzzle whose melody plays ($ff: none)
+        jsr endBlocks
         lda #0
         sta t1
 z:      ldx t1
@@ -3224,6 +3305,98 @@ dim:    pha
 out:    rts
 }
 
+// A = X * 6 (carry clear)
+times6: {
+        txa
+        asl
+        sta t2
+        asl
+        adc t2
+        rts
+}
+
+// bar A of the end: X = its zone (5: the finale), A = the bar in that zone
+endPos: {
+        ldx #0
+!:      cmp #END_ZONE_BARS
+        bcc d
+        sbc #END_ZONE_BARS
+        inx
+        cpx #5
+        bne !-
+d:      rts
+}
+
+// the blocks of the puzzles in their medals' colours, puzzle t0 in white
+endBlocks: {
+        lda #0
+        sta t1                  // the puzzle
+        sta t2                  // the zone
+z:      lda t2
+        clc
+        adc #10
+        tax
+        ldy #30
+        jsr rowCol
+        ldy #0
+b:      ldx t1
+        lda #1
+        cpx t0
+        beq c
+        lda medal,x
+        tax
+        lda medalCol,x
+c:      sta (cp),y
+        inc t1
+        iny
+        cpy #6
+        bne b
+        inc t2
+        lda t2
+        cmp #5
+        bne z
+        rts
+}
+
+// every eighth at the end: the player's own solutions, 2 bars each, on the zone's chords (an unsolved puzzle rests)
+endNote: {
+        lda sbar
+        jsr endPos
+        cpx #5
+        bcs out
+        stx lvZone              // robotNote: this zone's chords
+        sta t1                  // the bar in the zone
+        lsr
+        sta t0
+        jsr times6
+        adc t0
+        tax                     // the puzzle
+        lda medal,x
+        beq out
+        txa
+        jsr melPtr
+        lda t1                  // its sound: 8 per bar, 16 in its 2 bars
+        and #1
+        asl
+        asl
+        asl
+        sta t0
+        lda rowN
+        lsr
+        ora t0
+        lsr                     // 2 per byte: carry set for the low 4 bits
+        tay
+        lda (mel),y
+        bcs lo
+        lsr
+        lsr
+        lsr
+        lsr
+lo:     and #15
+        jmp robotNote
+out:    rts
+}
+
 txtZone:    .text "ZONE  "
 txtSpace:   .text "SPACE: TO THE ROOM"
 txtSub:     .text "PROGRAM THE MACHINE, ROOM BY ROOM "
@@ -3239,7 +3412,7 @@ bandTitle:  .text "BYTEWERK  -  THE MACHINE NEEDS PROGRAMS, AND EVERY LINE YOU W
             .byte 0
 bandHelp:   .text "SPACE: THE NEXT PAGE  -  RUN/STOP: THE TITLE  -  "
             .byte 0
-bandEnd:    .text "ALL THIRTY ROOMS RUN  -  THE MACHINE PLAYS ITS SYMPHONY  -  SPACE: THE TITLE  -  "
+bandEnd:    .text "ALL THIRTY ROOMS RUN  -  THE MACHINE PLAYS ITS SYMPHONY, AND YOUR PROGRAMS ARE ITS MELODIES  -  SPACE: THE TITLE  -  "
             .byte 0
 // =====================================================================
 //  the status strip in the top border: the registers as lamps, the

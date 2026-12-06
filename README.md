@@ -36,12 +36,14 @@ an end. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
   programs; the robots take turns, one line each, and block each other; `IF SEE ROBOT` sees the other one.
 - **Medals:** solved is bronze; at most the par of lines or of steps is silver; both is gold (the lines
   of both programs count). A puzzle opens when the one before it is solved, so one can be skipped. The
-  best medal per puzzle is saved as `BYTEWERK.SAV` on the game's disk when you go on to another puzzle
-  (the KERNAL saves it; the music and the band wait meanwhile) and loaded at the start.
+  best medal per puzzle, and the melody of the solution that won it (its first 32 sounds), is saved as
+  `BYTEWERK.SAV` (3 blocks) on the game's disk when you go on to another puzzle (the KERNAL saves it; the
+  music and the band wait meanwhile) and loaded at the start. A save of version 1.0 (medals only) still loads.
 - **The screens:** the title (the logo in blocks, the zones with a block per puzzle in its medal's
   colour; `F1` play from the first unsolved puzzle, `F3` three help pages), a card per zone, and after the
-  last puzzle the end: the machine's symphony, every zone's chords and a figure on them, then the title's
-  tune; the zones light up one by one. `RUN/STOP` goes back to the title. Texts: [tools/texts.py](tools/texts.py).
+  last puzzle the end: the machine's symphony. Every zone plays 12 bars on its own chords (calm, groove,
+  drive) while the robot plays your own solutions, 2 bars each, in the zone's chords, and the puzzle's block
+  lights up white (an unsolved puzzle rests); then the title's tune. The zones light up one by one. `RUN/STOP` goes back to the title. Texts: [tools/texts.py](tools/texts.py).
 - **The puzzle screen:** the task on top, the room on the left (tiles of 2 x 2 characters), the program
   on the right (`PROGRAM A` / `B` with two robots) with the line that runs next marked, the puzzle's
   number, lines and steps against the par, and the best medal. The puzzle's name is in the top border; the
@@ -77,8 +79,10 @@ an end. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
 - **Tests:** `tools/vmtest.py` runs every puzzle's solution, fixed and random programs (two robots in
   zone 5) on the C64 in VICE and compares the result with the Python VM, crate by crate; it also types
   every solution with the keyboard queue (and the keys the zone does not have), runs it, and checks the
-  melody, the zone's music section and the gold medal. `tools/savetest.py` plays from the `.d64` with a
-  real 1541 in VICE: it saves twice, lists the disk, starts again and checks the medals and what is open.
+  melody, the melody kept for the end, the zone's music section and the gold medal; then it goes on to the
+  end and checks that the robot plays there. `tools/savetest.py` plays from the `.d64` with a real 1541 in
+  VICE: it saves twice, lists the disk, starts again and checks the medals, the melodies and what is open;
+  then it loads a save of version 1.0.
 
 ## Step 0, the border test (src/bordertest.asm)
 
