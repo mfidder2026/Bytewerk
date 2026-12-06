@@ -62,6 +62,8 @@
 .const TITLE = 6
 .const HELP = 7
 .const ENDM = 8                 // the end
+.const WSHOP = 9                // the workshop: building a room
+.const WSKEYS = 17              // its lines of keys (txtWsKeys)
 .const LAYERMAX = 32            // the program's melody after a solution: at most 32 eighths (2 bars)
 .const LAYERWAIT = 8            // eighths before it starts (the fanfare)
 .const FASTSTEPS = 3            // steps per frame in FAST
@@ -316,6 +318,10 @@ main:   lda frame
         cmp #ENDM
         bne !+
         jsr endTick
+!:      lda mode
+        cmp #WSHOP
+        bne !+
+        jsr wsTick
 !:
         lda dirty
         beq !+
@@ -759,7 +765,7 @@ setLevel: {
         sta lp
         lda lvlHi,x
         sta lp+1
-        ldy #LVHEAD-1
+rec:    ldy #LVHEAD-1
 !:      lda (lp),y
         sta lvHead,y
         dey
@@ -999,6 +1005,15 @@ handleKey: {
         bcc !+
         jmp menuKey
 !:      cpx #K_N
+        beq np
+        cpx #K_P
+        bne !+
+np:     lda lvl                 // the workshop's room: N and P go back to building it
+        cmp #NLEVELS
+        bcc !+
+        jsr saveGame
+        jmp wsEdit
+!:      cpx #K_N
         bne !+
         jmp nextKey
 !:      cpx #K_P
@@ -1123,10 +1138,10 @@ loadGame: {
         bpl !-
         lda saveBuf+2
         cmp #'1'
-        beq !+
-        cmp #'2'
-        bne bad
-!:      lda mark+2              // saved again as BW2
+        bcc bad
+        cmp #'3'+1
+        bcs bad
+        lda mark+2              // saved again as BW3 (a 1.0 or 1.1 save keeps the workshop's first room)
         sta saveBuf+2
         rts
 bad:    ldx #2                  // no progress
@@ -1203,7 +1218,7 @@ saveGame: {
 out:    rts
 }
 
-mark:       .text "BW2"           // "BW1" (1.0: the medals, no melodies) loads too
+mark:       .text "BW3"           // "BW1" (1.0: medals) and "BW2" (medals, melodies) load too
 .encoding "petscii_upper"       // what the drive reads
 fnName:     .text "BYTEWERK.SAV"
 .label fnLen = * - fnName
@@ -1335,6 +1350,8 @@ wonLevel: {
         beq ok
 miss:   dec lastMedal
 ok:     ldx lvl                 // the best one is kept (and saved), with its melody
+        cpx #NLEVELS            // (the workshop's room: no medal)
+        bcs keep
         lda lastMedal
         cmp medal,x
         bcc keep
@@ -1827,7 +1844,11 @@ drawAll: {
         stx num
         SetSp(18, 30)
         jsr dec3
-        jsr drawRoom
+        lda lvl
+        cmp #NLEVELS
+        bcc !+
+        Print(18, 24, txtWsHead, 16, C_DIM)
+!:      jsr drawRoom
         jsr drawProg
         jmp drawStatus
 }
@@ -2136,7 +2157,16 @@ drawStatus: {
         sta num+1
         SetSp(21, 35)
         jsr dec3
-        ldx lvl                 // the best medal
+        lda lvl                 // the workshop's room has no par
+        cmp #NLEVELS
+        bcc !+
+        lda #32
+        ldx #2
+w:      sta SCREEN + 20*40 + 35,x
+        sta SCREEN + 21*40 + 35,x
+        dex
+        bpl w
+!:      ldx lvl                 // the best medal
         ldy medal,x
         lda medalCol,y
         sta colr
@@ -2554,10 +2584,20 @@ layerN:     .byte 0
 layerI:     .byte 0
 layerW:     .byte 0
 // the progress, saved to disk as BYTEWERK.SAV: a mark, then the best medal per puzzle
-saveBuf:    .text "BW2"
+saveBuf:    .text "BW3"
 medal:      .fill 32, 0         // (NLEVELS used) 0 none, 1 bronze, 2 silver, 3 gold
 melody:     .fill 32*16, 0      // per puzzle: the melody of its best solution, 32 sounds, 2 per byte (high 4 bits first)
-.label saveEnd = melody + NLEVELS*16
+// the workshop's room: the goal, robot A, robot B, then its inside (9 x 8 cells: grid | item * 4)
+wsGoal:     .byte 1
+wsAX:       .byte 2
+wsAY:       .byte 4
+wsADir:     .byte 1
+wsBots:     .byte 1
+wsBX:       .byte 0
+wsBY:       .byte 0
+wsBDir:     .byte 0
+wsCell:     .fill 72, (i == 3*9+4) ? 4 : (i == 3*9+7) ? 2 : 0
+.label saveEnd = *
 .errorif NLEVELS != 30, "txtPuzzle says OF 30"
 lastMedal:  .byte 0             // the medal of the last solution: 1 bronze, 2 silver, 3 gold
 saveReq:    .byte 0             // a better medal: save before the next puzzle
@@ -2890,7 +2930,10 @@ out:    rts
 // the keys on the card, the title, the help and the end (X = the key)
 menuKey: {
         lda mode
-        cmp #CARD
+        cmp #WSHOP
+        bne !+
+        jmp wsKey
+!:      cmp #CARD
         bne t
         cpx #K_STOP
         beq title
@@ -2905,7 +2948,10 @@ t:      cmp #TITLE
         beq play
         cpx #K_SPACE
         beq play
-        cpx #K_F3
+        cpx #K_F5
+        bne !+
+        jmp wsOpen
+!:      cpx #K_F3
         bne out
         lda #0
         jmp showHelp
@@ -3159,9 +3205,9 @@ showTitle: {
         sta tp+1
         lda #7
         sta colr
-        lda #28
+        lda #38
         ldx #18
-        ldy #6
+        ldy #1
         jsr printAt
         lda #<txtTitleName
         sta tp
@@ -3400,7 +3446,7 @@ out:    rts
 txtZone:    .text "ZONE  "
 txtSpace:   .text "SPACE: TO THE ROOM"
 txtSub:     .text "PROGRAM THE MACHINE, ROOM BY ROOM "
-txtKeys:    .text "F1 PLAY       F3 HOW TO PLAY"
+txtKeys:    .text "F1 PLAY   F3 HOW TO PLAY   F5 WORKSHOP"
 txtTitleName: .text "BYTEWERK                "
 txtHelpName: .text "HOW TO PLAY             "
 txtEndName: .text "IT IS ALIVE             "
@@ -3408,7 +3454,7 @@ logoCols:   .byte 1, 7, 15, 12, 11, 12, 15, 7
 bandCard:   .text "SPACE: ON TO THE ROOM  -  RUN/STOP: THE TITLE  -  "
             .byte 0
 bandTitle:  .text "BYTEWERK  -  THE MACHINE NEEDS PROGRAMS, AND EVERY LINE YOU WRITE IS A NOTE IN ITS MUSIC  -  "
-            .text "F1 PLAY  F3 HOW TO PLAY  -  "
+            .text "F1 PLAY  F3 HOW TO PLAY  F5 THE WORKSHOP: BUILD YOUR OWN ROOM  -  "
             .byte 0
 bandHelp:   .text "SPACE: THE NEXT PAGE  -  RUN/STOP: THE TITLE  -  "
             .byte 0
@@ -3481,6 +3527,442 @@ irqTop: {
         ldy zy
         rti
 }
+
+// =====================================================================
+//  the workshop (step 9): the player builds a room, then programs it
+// =====================================================================
+
+// F5 on the title: the workshop, with an empty program
+wsOpen: {
+        jsr clearProg
+        lda #4
+        sta wsCX
+        sta wsCY
+}
+// building the room (also N or P in its puzzle: the program stays)
+wsEdit: {
+        lda #WSHOP
+        sta mode
+        jsr clearScr
+        lda #<txtWsKeys
+        sta tp
+        lda #>txtWsKeys
+        sta tp+1
+        lda #2
+        sta t1
+!:      lda #15
+        sta colr
+        lda #16
+        ldx t1
+        ldy #24
+        jsr printAt
+        lda #16
+        jsr addTp
+        inc t1
+        lda t1
+        cmp #2+WSKEYS
+        bne !-
+        lda #<bandWs
+        ldx #>bandWs
+        jsr setBand
+}
+// the room again: the record, the screen, the task on top
+wsShow: {
+        jsr wsUnpack
+        lda #NLEVELS            // (setLevel without its puzzle's index)
+        sta lvl
+        lda #<wsRec
+        sta lp
+        lda #>wsRec
+        sta lp+1
+        jsr setLevel.rec
+        AddPtr(lp, LV_TASK, tp)
+        ldx #40
+        jsr centre
+        ldx #39
+!:      lda cbuf,x
+        sta SCREEN,x
+        lda #1
+        sta $d800,x
+        dex
+        bpl !-
+        lda #0
+        sta wsBlink
+        jmp drawRoom
+}
+
+// wsGoal ... wsCell into wsRec, a puzzle's record (tools/levels.py: 11 x 10, walls all around)
+wsUnpack: {
+        lda #11
+        sta wsRec
+        lda #10
+        sta wsRec+1
+        lda wsAX
+        sta wsRec+2
+        lda wsAY
+        sta wsRec+3
+        lda wsADir
+        sta wsRec+4
+        lda wsGoal
+        sta wsRec+5
+        lda #0
+        sta wsRec+6             // no par
+        sta wsRec+7
+        sta wsRec+8
+        lda wsBots
+        sta wsRec+9
+        lda wsBX
+        sta wsRec+10
+        lda wsBY
+        sta wsRec+11
+        lda wsBDir
+        sta wsRec+12
+        lda #4                  // the heart's look, music and instructions: all of them
+        sta wsRec+13
+        ldx wsGoal              // the task
+        lda wsTaskLo-1,x
+        sta tp
+        lda wsTaskHi-1,x
+        sta tp+1
+        ldy #39
+!:      lda (tp),y
+        sta wsRec+LV_TASK,y
+        dey
+        bpl !-
+        ldx #0                  // walls everywhere, nothing on them
+!:      lda #1
+        sta wsRec+LV_GRID,x
+        lda #0
+        sta wsRec+LV_ITEMS,x
+        inx
+        cpx #160
+        bne !-
+        ldy #0                  // the inside
+        lda #17                 // cell (1, 1)
+        sta t0
+        lda #8
+        sta t1
+ly:     ldx t0
+        lda #9
+        sta t2
+lx:     lda wsCell,y
+        and #3
+        sta wsRec+LV_GRID,x
+        lda wsCell,y
+        lsr
+        lsr
+        sta wsRec+LV_ITEMS,x
+        inx
+        iny
+        dec t2
+        bne lx
+        lda t0
+        clc
+        adc #16
+        sta t0
+        dec t1
+        bne ly
+        rts
+}
+
+// the keys while building (X = the key, key = with SHIFT)
+wsKey: {
+        cpx #K_STOP
+        bne !+
+        lda wsDirty             // the room changed: save it on the way out
+        sta saveReq
+        jsr saveGame
+        jmp showTitle
+!:      cpx #K_F1
+        bne !+
+        jmp wsTest
+!:      cpx #K_RIGHT
+        bne cdown
+        lda key
+        bmi left
+        lda wsCX
+        cmp #8
+        bcs out
+        inc wsCX
+        bne moved
+left:   lda wsCX
+        beq out
+        dec wsCX
+        bpl moved
+cdown:  cpx #K_DOWN
+        bne put
+        lda key
+        bmi up
+        lda wsCY
+        cmp #7
+        bcs out
+        inc wsCY
+        bne moved
+up:     lda wsCY
+        beq out
+        dec wsCY
+moved:  jmp drawRoom            // the cursor's old cell back to its colours
+out:    rts
+put:    cpx #26                 // G: the goal (red, blue, every crate)
+        bne !+
+        ldx wsGoal
+        inx
+        cpx #4
+        bcc g
+        ldx #1
+g:      stx wsGoal
+        jmp changed
+!:      lda wsCY                // the cell under the cursor
+        asl
+        asl
+        asl
+        clc
+        adc wsCY
+        adc wsCX
+        sta wsI
+        jsr wsWho               // A: 1 robot A is here, 2 robot B, 0 none
+        sta t3
+        cpx #56                 // 1: robot A here, again: it turns
+        bne !+
+        lda t3
+        cmp #2
+        beq out
+        cmp #1
+        bne setA
+        lda wsADir
+        clc
+        adc #1
+        and #3
+        sta wsADir
+        jmp changed
+setA:   ldx wsCX
+        inx
+        stx wsAX
+        ldx wsCY
+        inx
+        stx wsAY
+        jmp floor
+!:      cpx #59                 // 2: robot B
+        bne !+
+        lda t3
+        cmp #1
+        beq out
+        cmp #2
+        bne setB
+        lda wsBDir
+        clc
+        adc #1
+        and #3
+        sta wsBDir
+        jmp changed
+setB:   lda #2
+        sta wsBots
+        ldx wsCX
+        inx
+        stx wsBX
+        ldx wsCY
+        inx
+        stx wsBY
+        jmp floor
+!:      ldy #0                  // what the key puts here: the new cell from the old one
+!:      txa
+        cmp wsPutKey,y
+        beq f
+        iny
+        cpy #6
+        bne !-
+        rts
+f:      lda t3                  // robot A stays; robot B goes
+        cmp #1
+        bne !+
+        cpy #5                  // (SPACE and DEL on robot A: nothing)
+        bcs out2
+        jmp out2
+!:      cmp #2
+        bne !+
+        lda #1
+        sta wsBots
+!:      ldx wsI
+        lda wsCell,x
+        and wsPutAnd,y
+        ora wsPutOr,y
+        sta t0
+        and #3                  // a crate on a wall: the wall goes
+        cmp #1
+        bne !+
+        lda t0
+        cmp #4
+        bcc !+
+        and #$0c
+        sta t0
+!:      lda t0
+        sta wsCell,x
+        jmp changed
+floor:  ldx wsI                 // a robot stands on floor
+        lda #0
+        sta wsCell,x
+changed:
+        lda #1
+        sta wsDirty
+        jmp wsShow
+out2:   rts
+}
+// W wall, L lift (a crate stays on it), R red, B blue (the floor or lift stays), SPACE and DEL floor
+wsPutKey: .byte 9, 42, 17, 28, 60, K_DEL
+wsPutAnd: .byte 0, $0c, $03, $03, 0, 0
+wsPutOr:  .byte 1, 2, 4, 8, 0, 0
+
+// A: who stands on cell wsI (1 robot A, 2 robot B, 0 none)
+wsWho: {
+        lda wsCX
+        clc
+        adc #1
+        cmp wsAX
+        bne !+
+        lda wsCY
+        clc
+        adc #1
+        cmp wsAY
+        bne !+
+        lda #1
+        rts
+!:      lda wsBots
+        cmp #2
+        bne no
+        lda wsCX
+        clc
+        adc #1
+        cmp wsBX
+        bne no
+        lda wsCY
+        clc
+        adc #1
+        cmp wsBY
+        bne no
+        lda #2
+        rts
+no:     lda #0
+        rts
+}
+
+// every frame while building: the cursor's cell blinks white
+wsTick: {
+        lda tick
+        and #15
+        bne out
+        lda wsBlink
+        eor #1
+        sta wsBlink
+        bne on
+        jmp drawRoom
+on:     lda wsCY                // row oy + 2 (cy + 1), column ox + 2 (cx + 1)
+        asl
+        clc
+        adc #2
+        adc oy
+        tax
+        lda wsCX
+        asl
+        clc
+        adc #2
+        adc ox
+        clc
+        adc rowLo,x
+        sta cp
+        lda rowHi,x
+        adc #>($d800-SCREEN)
+        sta cp+1
+        lda #1
+        ldy #0
+        sta (cp),y
+        iny
+        sta (cp),y
+        ldy #40
+        sta (cp),y
+        iny
+        sta (cp),y
+out:    rts
+}
+
+// F1: test the room - if a crate of the goal's kind is still off a lift
+wsTest: {
+        ldx #71
+!:      lda wsCell,x
+        and #3
+        cmp #2
+        beq next
+        lda wsCell,x
+        lsr
+        lsr
+        beq next
+        jsr isGoalW
+        bcs ok
+next:   dex
+        bpl !-
+        lda #<bandWsNo
+        ldx #>bandWsNo
+        jmp setBand
+ok:     lda wsDirty
+        beq !+
+        sta saveReq             // saved when leaving the room (N, P, RUN/STOP)
+!:      jsr wsShow
+        lda #EDIT
+        jsr setMode
+        jmp drawAll
+}
+// carry = item A is of wsGoal's kind (X stays)
+isGoalW: {
+        ldy wsGoal
+        cpy #3
+        beq yes
+        sta tg
+        cpy tg
+        beq yes
+        clc
+        rts
+yes:    sec
+        rts
+}
+
+wsCX:   .byte 4
+wsCY:   .byte 4
+wsI:    .byte 0
+wsBlink: .byte 0
+wsDirty: .byte 0
+wsRec:  .fill LV_NAME, 0
+        .text "THE WORKSHOP            "
+        .fill LVREC - LV_TASK, 0
+.errorif LV_TASK != LV_NAME + 24, "the workshop's record: the name is 24 characters"
+wsTask1: .text "PUT THE RED CRATES ON THE LIFTS         "
+wsTask2: .text "PUT THE BLUE CRATES ON THE LIFTS        "
+wsTask3: .text "PUT EVERY CRATE ON A LIFT               "
+wsTaskLo: .byte <wsTask1, <wsTask2, <wsTask3
+wsTaskHi: .byte >wsTask1, >wsTask2, >wsTask3
+txtWsKeys:
+        .text "THE WORKSHOP    "
+        .text "                "
+        .text "CRSR   THE CELL "
+        .text "W WALL  L LIFT  "
+        .text "R RED   B BLUE  "
+        .text "SPACE  FLOOR    "
+        .text "1 ROBOT A       "
+        .text "2 ROBOT B       "
+        .text "  AGAIN: IT     "
+        .text "  TURNS RIGHT   "
+        .text "G THE GOAL      "
+        .text "                "
+        .text "F1 PROGRAM AND  "
+        .text "   TEST IT      "
+        .text "N P IN THE ROOM:"
+        .text "   BUILD AGAIN  "
+        .text "STOP THE TITLE  "
+txtWsHead: .text "THE WORKSHOP    "
+bandWs: .text "THE WORKSHOP: BUILD A ROOM OF YOUR OWN, THEN WRITE ITS PROGRAM  -  CRSR MOVES, "
+        .text "SHIFT CRSR GOES BACK  -  G: WHICH CRATES MUST GO ON A LIFT  -  "
+        .text "THE ROOM IS SAVED ON THE DISK WITH YOUR MEDALS  -  "
+        .byte 0
+bandWsNo: .text "NOT YET: NO CRATE OF THE GOAL'S KIND IS OFF A LIFT  -  PRESS G OR PUT ONE IN  -  "
+        .byte 0
 
 // =====================================================================
 //  copper bars in the side borders and the rising lifts (step 8)

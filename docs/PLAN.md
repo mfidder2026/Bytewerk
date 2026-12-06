@@ -59,6 +59,7 @@ puzzle adds its melody to the zone's music.
 | 6 | Sprites in the borders: the registers as lamps, an energy bar, the medal | in the top border on PAL and NTSC (done: the status strip; NTSC shows it instead of the name while running) |
 | 7 | The player's own symphony: every puzzle's best melody saved, played at the end | the end plays your solutions (done: 2 bars a puzzle, 12 bars a zone; `BYTEWERK.SAV` keeps them) |
 | 8 | Livelier screens: raster bars in the zone's colours, moving tiles | copper bars in the side borders and rising lifts on PAL and NTSC (done; the bitmaps were left out, see below) |
+| 9 | The workshop: build a room of your own in the game, program it, keep it on disk | a room built with keys runs as the Python VM says (done: tools/wstest.py; `BYTEWERK.SAV` keeps it) |
 
 ### What changed on the way
 
@@ -74,6 +75,8 @@ puzzle adds its melody to the zone's music.
 - Step 8 put the raster bars in the side borders instead of behind the playfield (a colour change behind
   the text would need a stable raster on every line), and the moving tiles are the lifts (the game has no
   belts). The zone and title bitmaps stay out: the game stays one file.
+- Step 9 chose a room editor over more puzzles: the 30 puzzles are designed and proven with Python, and the
+  workshop lets the player make more. Its rooms have no par (only a reference solution gives one).
 
 ## Risks
 

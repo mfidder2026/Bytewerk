@@ -8,10 +8,10 @@ robot runs plays a note, so your program is also music. Written in 6502 assembly
 The intro, a short story without words told in seven scenes (English and Dutch), has its own
 folder: [intro/](intro/README.md).
 
-## Status: the whole game (steps 3-8)
+## Status: the whole game (steps 3-9)
 
-Thirty puzzles in five zones, one or two robots, medals, progress saved on disk, a title, help pages and
-an end. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
+Thirty puzzles in five zones, one or two robots, medals, progress saved on disk, a title, help pages, an
+end, and a workshop where you build rooms of your own. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
 
 | The title | A zone's card | Two robots (zone 5) |
 |---|---|---|
@@ -36,14 +36,26 @@ an end. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
   programs; the robots take turns, one line each, and block each other; `IF SEE ROBOT` sees the other one.
 - **Medals:** solved is bronze; at most the par of lines or of steps is silver; both is gold (the lines
   of both programs count). A puzzle opens when the one before it is solved, so one can be skipped. The
-  best medal per puzzle, and the melody of the solution that won it (its first 32 sounds), is saved as
-  `BYTEWERK.SAV` (3 blocks) on the game's disk when you go on to another puzzle (the KERNAL saves it; the
-  music and the band wait meanwhile) and loaded at the start. A save of version 1.0 (medals only) still loads.
+  best medal per puzzle, the melody of the solution that won it (its first 32 sounds) and the workshop's
+  room are saved as `BYTEWERK.SAV` (3 blocks, mark `BW3`) on the game's disk when you go on to another
+  puzzle or leave the workshop (the KERNAL saves it; the music and the band wait meanwhile) and loaded at the
+  start. Older saves still load: `BW1` (1.0, medals only) and `BW2` (medals and melodies) keep the
+  workshop's first room.
 - **The screens:** the title (the logo in blocks, the zones with a block per puzzle in its medal's
-  colour; `F1` play from the first unsolved puzzle, `F3` three help pages), a card per zone, and after the
+  colour; `F1` play from the first unsolved puzzle, `F3` four help pages, `F5` the workshop), a card per zone, and after the
   last puzzle the end: the machine's symphony. Every zone plays 12 bars on its own chords (calm, groove,
   drive) while the robot plays your own solutions, 2 bars each, in the zone's chords, and the puzzle's block
   lights up white (an unsolved puzzle rests); then the title's tune. The zones light up one by one. `RUN/STOP` goes back to the title. Texts: [tools/texts.py](tools/texts.py).
+- **The workshop** (`F5` on the title): a room of 11 x 10 cells with walls all around, its inside
+  built with keys. `CRSR` moves the blinking cell (with SHIFT back), `W` wall, `L` lift (a crate stays on
+  it), `R` / `B` a red or blue crate, `SPACE` floor, `1` / `2` robot A or B (again: it turns right; a wall,
+  lift or crate on robot B takes it away, robot A always stays), `G` the goal (red, blue, every crate).
+  `F1` makes it a puzzle with every instruction and the heart's look and music, once a crate of the goal's
+  kind is off a lift; it has no par and gives no medal. `N` or `P` in it goes back to building (the program
+  stays), `RUN/STOP` to the title. The room is kept in 80 bytes (the goal, the robots, 9 x 8 cells of
+  grid + 4 x item) and built into a puzzle's record when you test it.
+
+  ![the workshop](docs/workshop.png)
 - **The puzzle screen:** the task on top, the room on the left (tiles of 2 x 2 characters), the program
   on the right (`PROGRAM A` / `B` with two robots) with the line that runs next marked, the puzzle's
   number, lines and steps against the par, and the best medal. The puzzle's name is in the top border; the
@@ -88,7 +100,9 @@ an end. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
   melody, the melody kept for the end, the zone's music section and the gold medal; then it goes on to the
   end and checks that the robot plays there. `tools/savetest.py` plays from the `.d64` with a real 1541 in
   VICE: it saves twice, lists the disk, starts again and checks the medals, the melodies and what is open;
-  then it loads a save of version 1.0.
+  then it loads a save of version 1.0. `tools/wstest.py` builds a room in the workshop with the keys,
+  compares its bytes with what the keys should give, tests it, checks the puzzle's room against the one
+  Python builds, types and runs a program and compares the end with the Python VM.
 
 ## Step 0, the border test (src/bordertest.asm)
 
@@ -142,6 +156,7 @@ variables `JAVA_EXE`, `KICKASS_JAR`, `CHECKER`, `VICE`, `C1541`, `C64RUN_DIR`, `
 python tools/build.py                                   # tiles, levels, music, texts: build/bytewerk.prg and .d64
 python tools/vmtest.py                                  # C64 and Python VM agree (VICE); --ntsc
 python tools/savetest.py                                # saving and loading on the .d64 (VICE, 1541); --ntsc
+python tools/wstest.py                                  # the workshop: build, test and run a room (VICE); --ntsc
 python tools/solve.py levels/z1_03_turn_around.txt     # the shortest straight program of a puzzle
 python tools/levels.py --show                           # every puzzle's solution step by step
 python tools/build.py --src bordertest                  # step 0: build/bordertest.prg

@@ -6,8 +6,10 @@
 1. Starts the game from the disk, solves puzzle 1 with its reference solution (testCmd 2, then F3) and presses N:
    the game saves BYTEWERK.SAV (gold for puzzle 1). The same for puzzle 2: the file is replaced, not doubled.
 2. Lists the disk (c1541): one BYTEWERK.SAV.
-3. Starts the game again from the same disk: the medals must be back; F1 on the title goes to puzzle 3 (after its
-   zone's card), and N stops at puzzle 4 (one past the first unsolved one).
+   Then the workshop (F5 on the title): G and W change its room, RUN/STOP saves it.
+3. Starts the game again from the same disk: the medals, melodies and the workshop's room must be back; F1 on
+   the title goes to puzzle 3 (after its zone's card), and N stops at puzzle 4 (one past the first unsolved one).
+4. A save of version 1.0 ("BW1", medals only) still loads, with the workshop's first room.
 Environment: VICE (x64sc), C1541, C64RUN_DIR; build first with tools/build.py.
 """
 import argparse
@@ -23,8 +25,8 @@ from vshot import WATCHDOG, c64run, detached, free_port, kill_tree  # noqa: E402
 
 ROOT = vmtest.ROOT
 D64 = os.path.join(ROOT, "build", "bytewerk.d64")
-K_N, K_F1, K_F3, K_SPACE = 39, 4, 5, 60
-TITLE, CARD, EDIT = 6, 5, 0
+K_N, K_F1, K_F3, K_F5, K_SPACE, K_STOP, K_G, K_W = 39, 4, 5, 6, 60, 63, 26, 9
+TITLE, CARD, EDIT, WSHOP = 6, 5, 0, 9
 
 
 def run_vice(d64, ntsc):
@@ -96,6 +98,18 @@ def main():
         if not any(melodies[:16]) or not any(melodies[16:]):
             print("FAIL: no melodies kept: %s" % melodies)
             ok = False
+        first = c64.read("wsGoal", 80)            # the workshop's first room
+        c64.keys([K_STOP])
+        assert c64.wait("mode", TITLE), "RUN/STOP: no title"
+        c64.keys([K_F5])
+        assert c64.wait("mode", WSHOP), "F5: no workshop"
+        c64.keys([K_G, K_W, K_STOP])              # blue crates; a wall under the cursor (4, 4); saved
+        assert c64.wait("mode", TITLE, 120), "the workshop: RUN/STOP did not save and go back"
+        room = c64.read("wsGoal", 80)
+        print("the workshop's room changed and saved")
+        if room[0] != 2 or room[8 + 4 * 9 + 4] != 1:
+            print("FAIL: the workshop's room: %s" % room)
+            ok = False
     finally:
         quit_vice(vice, c64)
 
@@ -116,6 +130,9 @@ def main():
         if c64.read("melody", 32) != melodies:
             print("FAIL: the melodies did not come back")
             ok = False
+        if c64.read("wsGoal", 80) != room:
+            print("FAIL: the workshop's room did not come back")
+            ok = False
         # F1 on the title: the first unsolved puzzle (3), its zone's card, then the room
         c64.keys([K_F1])
         assert c64.wait("mode", CARD), "F1: no zone card"
@@ -131,7 +148,7 @@ def main():
             ok = False
     finally:
         quit_vice(vice, c64)
-    # a save of version 1.0 ("BW1", the medals only) still loads, and is saved as "BW2" from then on
+    # a save of version 1.0 ("BW1", the medals only) still loads, and is saved as "BW3" from then on
     old = os.path.join(ROOT, "build", "savetest_bw1.d64")
     shutil.copy(D64, old)
     sav = os.path.join(ROOT, "build", "bytewerk_bw1.sav")
@@ -144,8 +161,8 @@ def main():
     try:
         got = c64.read("medal", 4)
         mark = c64.read("saveBuf", 3)
-        print("a 1.0 save: medals %s, mark now %s" % (got, mark))
-        if got != [3, 2, 1, 0] or mark != [2, 23, 50] or any(c64.read("melody", 64)):
+        print("a 1.0 save: medals %s, mark now %s, the workshop's first room" % (got, mark))
+        if got != [3, 2, 1, 0] or mark != [2, 23, 51] or any(c64.read("melody", 64)) or                 c64.read("wsGoal", 80) != first:
             ok = False
     finally:
         quit_vice(vice, c64)
