@@ -68,6 +68,11 @@ end, and a workshop where you build rooms of your own. `build/bytewerk.d64` hold
   drawn as text in [tools/tiles.py](tools/tiles.py), which also writes `build/preview_tiles.png`:
 
   ![the tiles in every zone's colours](docs/tiles.png)
+- **The font** is the game's own ([tools/font.py](tools/font.py)): 64 characters (letters, digits, signs) of
+  square letters with cut corners, upright strokes 2 pixels wide, drawn as text like the tiles. The screen, the
+  LED band and the name in the top border all use it; the character ROM is no longer read.
+
+  ![the font](docs/font.png)
 - **The puzzle screen:** the task on top, the room on the left (tiles of 2 x 2 characters), the program
   on the right (`PROGRAM A` / `B` with two robots) with the line that runs next marked, the puzzle's
   number, lines and steps against the par, and the best medal. The puzzle's name is in the top border; the
@@ -165,7 +170,7 @@ Kick Assembler, Java, VICE and the skills as for Duke64 (`../Duke64/AGENTS.md`, 
 variables `JAVA_EXE`, `KICKASS_JAR`, `CHECKER`, `VICE`, `C1541`, `C64RUN_DIR`, `PYTHONUTF8=1`).
 
 ```
-python tools/build.py                                   # tiles, levels, music, texts: build/bytewerk.prg and .d64
+python tools/build.py                                   # tiles, font, levels, music, texts: build/bytewerk.prg and .d64
 python tools/vmtest.py                                  # C64 and Python VM agree (VICE); --ntsc
 python tools/savetest.py                                # saving and loading on the .d64 (VICE, 1541); --ntsc
 python tools/wstest.py                                  # the workshop: build, test and run a room (VICE); --ntsc

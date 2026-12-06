@@ -65,7 +65,7 @@ def main():
     src = os.path.join(ROOT, "src", name + ".asm")
 
     if name == "bytewerk":
-        for gen in ("tiles.py", "levels.py", "music.py", "texts.py"):
+        for gen in ("tiles.py", "font.py", "levels.py", "music.py", "texts.py"):
             if subprocess.run([sys.executable, os.path.join(ROOT, "tools", gen)]).returncode != 0:
                 sys.exit("[build] FOUT: tools/%s faalde" % gen)
 

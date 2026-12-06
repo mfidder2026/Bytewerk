@@ -11,12 +11,13 @@
 //  in VICE through testCmd (see testHook).
 //
 //  Memory (VIC bank 0): screen $0400, code $0810-$1fff, sprites $2000-$23ff,
-//  characters $3000 (0-63 the ROM font, 64-127 small characters, 128-179 the
+//  characters $3000 (0-63 the font, 64-127 small characters, 128-179 the
 //  multicolour tiles: tools/tiles.py), data $4000.
 // =====================================================================
 
 .encoding "screencode_upper"
 #import "gen/tiles.asm"
+#import "gen/font.asm"
 
 // the band's delays (tools/tune.py): D before the first line, P in the line loop
 .var DPAL  = cmdLineVars.containsKey("DPAL")  ? cmdLineVars.get("DPAL").asNumber()  : 88
@@ -217,15 +218,6 @@ start:  jsr loadGame            // the KERNAL is still on
         sta $dd0d
         lda $dc0d
         lda $dd0d
-        lda #$33                // the character ROM at $d000: its letters, digits and signs (0-63)
-        sta $01
-        ldx #0
-!:      lda $d000,x
-        sta FONT,x
-        lda $d100,x
-        sta FONT+$100,x
-        inx
-        bne !-
         lda #$35                // KERNAL and BASIC off, I/O on
         sta $01
         lda #<nmi
@@ -2585,6 +2577,9 @@ pal:    rts
 .errorif * > FONT, "the player runs into the characters at $3000"
 
 // =====================================================================
+*=FONT "Font"
+        Font()                  // 0-63: the game's own letters, digits and signs (tools/font.py)
+
 *=FONT+$200 "Small characters"
         Smalls()                // 64-127: the logo's blocks, the lamps, the cursor, the pipes
 
