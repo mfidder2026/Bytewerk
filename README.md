@@ -69,7 +69,8 @@ end, and a workshop where you build rooms of your own. `build/bytewerk.d64` hold
 
   ![the tiles in every zone's colours](docs/tiles.png)
 - **The font** is the game's own ([tools/font.py](tools/font.py)): 64 characters (letters, digits, signs) of
-  square letters with cut corners, upright strokes 2 pixels wide, drawn as text like the tiles. The screen, the
+  wide square letters (7 pixels) with the top-left and bottom-right corners cut, like plates stamped from sheet
+  metal, upright strokes 2 pixels wide, drawn as text like the tiles. The screen, the
   LED band and the name in the top border all use it; the character ROM is no longer read.
 
   ![the font](docs/font.png)
