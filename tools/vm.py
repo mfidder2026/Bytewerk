@@ -6,7 +6,7 @@ Both must give exactly the same result for every puzzle and program (tools/vmtes
 The room: tiles in rows of 16 (index = y * 16 + x), at most 11 x 10 (the screen); the edge is wall.
     grid:  0 floor, 1 wall, 2 lift          items: 0 none, 1 red crate, 2 blue crate
 One or two robots (A, B), each: x, y, dir (0 north, 1 east, 2 south, 3 west), hold (an item or 0), a (a register,
-0-255), pc, and its own program: at most 16 lines of (opcode, argument), ending at the first line with opcode 0 (END).
+0-255), pc, ret (the line after the last CALL, 0 at the start), and its own program: at most 16 lines of (opcode, argument), ending at the first line with opcode 0 (END).
 
 One step: the next robot whose program has not ended runs one line (A, B, A, B ...; a robot whose program has
 ended is passed over); pc goes to the next line unless the line says otherwise:
@@ -20,6 +20,8 @@ ended is passed over); pc goes to the next line unless the line says otherwise:
     9 ADD n     a = a + n (mod 256)        10 SUB n   a = a - n (mod 256)
    11 IF ZERO   if a is not 0, skip the next line
    12 WAIT      nothing
+   13 CALL n    ret = the next line, go on at line n (0-15)
+   14 BACK      go on at line ret (one level: a CALL inside a called piece forgets the first one)
     x for IF SEE / IF HOLD: 0 EMPTY (no wall, crate or robot), 1 WALL, 2 CRATE (any), 3 RED, 4 BLUE, 5 LIFT, 6 ROBOT
 Every step makes a sound (SOUNDS): MOVE moves or bumps, GRAB and DROP grab / drop or bump, an IF says yes or no.
 After every step: solved if every crate of the goal's kind (1 red, 2 blue, 3 any) is on a lift and no robot holds
@@ -27,9 +29,9 @@ one of them. Not solved and every program ended: failed. MAXSTEPS steps (all rob
 """
 
 OPS = ["END", "MOVE", "TURN L", "TURN R", "GRAB", "DROP", "IF SEE", "IF HOLD", "JUMP", "ADD", "SUB", "IF ZERO",
-       "WAIT"]
+       "WAIT", "CALL", "BACK"]
 THINGS = ["EMPTY", "WALL", "CRATE", "RED", "BLUE", "LIFT", "ROBOT"]
-ARGS = {6: "thing", 7: "thing", 8: "line", 9: "num", 10: "num"}
+ARGS = {6: "thing", 7: "thing", 8: "line", 9: "num", 10: "num", 13: "line"}
 DELTA = [-16, 1, 16, -1]
 MAXSTEPS = 999
 RUNNING, SOLVED, FAILED, TOOLONG = 0, 1, 2, 3
@@ -75,7 +77,7 @@ def line_text(op, arg):
 class Robot:
     def __init__(self, x, y, d, program):
         self.x, self.y, self.dir = x, y, d
-        self.hold = self.a = self.pc = 0
+        self.hold = self.a = self.pc = self.ret = 0
         self.prog = [tuple(p) for p in program][:16]
         n = 0
         while n < len(self.prog) and self.prog[n][0] != 0:
@@ -174,6 +176,10 @@ class VM:
                 r.pc += 1
         elif op == 8:
             r.pc = arg
+        elif op == 13:
+            r.ret, r.pc = r.pc, arg
+        elif op == 14:
+            r.pc = r.ret
         elif op == 9:
             r.a = (r.a + arg) & 255
             snd = "add"
@@ -198,6 +204,6 @@ class VM:
         """what the C64 must agree with"""
         s = {"status": self.status, "steps": self.steps, "cur": self.cur, "items": list(self.items)}
         for k, r in enumerate(self.robots):
-            for f in ("x", "y", "dir", "hold", "a", "pc"):
+            for f in ("x", "y", "dir", "hold", "a", "pc", "ret"):
                 s["%s%s" % (f, "AB"[k])] = getattr(r, f)
         return s

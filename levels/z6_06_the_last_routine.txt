@@ -1,0 +1,51 @@
+# Bytewerk puzzle: robot A counts, robot B walks to the walls
+zone: 6
+name: THE LAST ROUTINE
+task: TWO ROBOTS, TWO PIECES: BOTH CRATES UP
+name nl: DE LAATSTE ROUTINE
+task nl: TWEE ROBOTS, TWEE STUKKEN: BEIDE KRATTEN
+hint: A COUNTS ITS STEPS, B WALKS TO THE WALLS: TWO DIFFERENT PIECES
+hint 2: A: 7 EAST, 3 SOUTH, 5 WEST. B: WEST, SOUTH, EAST, AND THE LIFT ON ITS LEFT
+hint nl: A TELT ZIJN STAPPEN, B LOOPT TOT DE MUREN: TWEE VERSCHILLENDE STUKKEN
+hint 2 nl: A: 7 OOST, 3 ZUID, 5 WEST. B: WEST, ZUID, OOST, EN DE LIFT LINKS VAN B
+goal: crate
+map:
+###########
+#>r.......#
+#######...#
+#######...#
+#.L.......#
+###########
+#......rW##
+#.#######L#
+#.........#
+###########
+solution:
+GRAB
+ADD 7
+CALL 11
+TURN R
+ADD 3
+CALL 11
+TURN R
+ADD 5
+CALL 11
+DROP
+MOVE
+SUB 1
+IF ZERO
+BACK
+JUMP 11
+solution b:
+GRAB
+CALL 9
+TURN L
+CALL 9
+TURN L
+CALL 9
+TURN L
+DROP
+IF SEE WALL
+BACK
+MOVE
+JUMP 9

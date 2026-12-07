@@ -59,7 +59,7 @@ def main():
             time.sleep(0.5)
         check("the switch: no demo", (c.read("demo", 1)[0], c.read("mode", 1)[0]), (0, TITLE))
 
-        medals = c.read("medal", 30)
+        medals = c.read("medal", 36)
         melody = c.read("melody", 64)
         mon.run(["> cffe 00 00"])                # now the demo may come
         check("the demo starts by itself", c.wait("demo", 1, 60), True)
@@ -73,7 +73,7 @@ def main():
         check("a second puzzle", c.wait("mode", RUN, 60) and c.read("lvl", 1)[0] != first, True)
         check("then the title again", c.wait("mode", TITLE, 120), True)
         check("... the demo is over", c.read("demo", 1)[0], 0)
-        check("no medal kept", c.read("medal", 30), medals)
+        check("no medal kept", c.read("medal", 36), medals)
         check("no melody kept", c.read("melody", 64), melody)
         check("no save asked", c.read("saveReq", 1)[0], 0)
 

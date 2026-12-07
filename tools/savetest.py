@@ -10,6 +10,7 @@
 3. Starts the game again from the same disk: the medals, melodies and the workshop's room must be back; F1 on
    the title goes to puzzle 3 (after its zone's card), and N stops at puzzle 4 (one past the first unsolved one).
 4. A save of version 1.0 ("BW1", medals only) still loads, with the workshop's first room.
+5. A save of version 1.2 ("BW3": 32 medals, 32 melodies, the room) loads into the new layout ("BW4", room for 40).
 Environment: VICE (x64sc), C1541, C64RUN_DIR; build first with tools/build.py.
 """
 import argparse
@@ -150,7 +151,7 @@ def main():
             ok = False
     finally:
         quit_vice(vice, c64)
-    # a save of version 1.0 ("BW1", the medals only) still loads, and is saved as "BW3" from then on
+    # a save of version 1.0 ("BW1", the medals only) still loads, and is saved as "BW4" from then on
     old = os.path.join(ROOT, "build", "savetest_bw1.d64")
     shutil.copy(D64, old)
     sav = os.path.join(ROOT, "build", "bytewerk_bw1.sav")
@@ -164,7 +165,32 @@ def main():
         got = c64.read("medal", 4)
         mark = c64.read("saveBuf", 3)
         print("a 1.0 save: medals %s, mark now %s, the workshop's first room" % (got, mark))
-        if got != [3, 2, 1, 0] or mark != [2, 23, 51] or any(c64.read("melody", 64)) or                 c64.read("wsGoal", 80) != first:
+        if got != [3, 2, 1, 0] or mark != [2, 23, 52] or any(c64.read("melody", 64)) or                 c64.read("wsGoal", 80) != first:
+            ok = False
+    finally:
+        quit_vice(vice, c64)
+    # a save of version 1.2 ("BW3"): its melodies and room move to their new places
+    old = os.path.join(ROOT, "build", "savetest_bw3.d64")
+    shutil.copy(D64, old)
+    sav = os.path.join(ROOT, "build", "bytewerk_bw3.sav")
+    medals = [3, 2, 1, 3] + [0] * 26 + [0, 0]
+    mel = [(i * 7 + 1) & 255 for i in range(32 * 16)]
+    ws = [3, 5, 2, 1, 2, 7, 6, 3] + [(i * 5) % 3 for i in range(72)]
+    with open(sav, "wb") as f:
+        f.write(bytes([base & 255, base >> 8, 2, 23, ord("3")] + medals + mel + ws))
+    subprocess.run([os.environ.get("C1541", "c1541"), "-attach", old, "-write", sav, "bytewerk.sav"],
+                   capture_output=True)
+    vice, c64 = run_vice(old, a.ntsc)
+    try:
+        got = c64.read("medal", 40)
+        mark = c64.read("saveBuf", 3)
+        mel_got = c64.read("melody", 40 * 16)
+        ws_got = c64.read("wsGoal", 80)
+        good = (got == medals[:30] + [0] * 10 and mark == [2, 23, 52] and mel_got == mel + [0] * 128
+                and ws_got == ws)
+        print("a 1.2 save: medals %s, mark now %s, melodies %s, the room %s" % (
+            got[:5], mark, "moved" if mel_got[:512] == mel else "WRONG", "moved" if ws_got == ws else "WRONG"))
+        if not good:
             ok = False
     finally:
         quit_vice(vice, c64)

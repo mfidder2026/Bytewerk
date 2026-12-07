@@ -15,7 +15,8 @@ puzzle adds its melody to the zone's music.
 - Score on three counts: lines, steps and robots, against a "par" computed in advance; medals;
   best scores saved on disk.
 - Five zones of 6 puzzles (30): loading bay (move and carry), sensor hall (`IF`), turning engine
-  (loops), counting room (registers), heart of the machine (two robots together).
+  (loops), counting room (registers), heart of the machine (two robots together); later a sixth, the control
+  room (`CALL` and `BACK`, step 15).
 
 ## Graphics
 
@@ -65,6 +66,9 @@ puzzle adds its melody to the zone's music.
 | 12 | Sound effects | the fanfares, a failed run, the editor's keys, the cards and the help pages each have a sound (done) |
 | 13 | A Dutch version | every text, the puzzles and the instructions in Dutch, built next to the English one (done: every test passes on both) |
 | 14 | The joystick | the game plays with a stick in port 2 alone, the editor included (done: tools/joytest.py) |
+| 15 | Zone 6, the control room | CALL and BACK in both VMs, 6 puzzles proven solvable, a wall, music and card of its own (done: every test passes on both languages) |
+| 16 | Tips | two per puzzle in both languages, in the band on request (`?`, the stick up after a run) (done: tools/joytest.py) |
+| 17 | Room codes | the workshop's room as a short code to share, and back (done: tools/roomcode.py, tools/wstest.py) |
 
 ### What changed on the way
 
@@ -89,6 +93,12 @@ puzzle adds its melody to the zone's music.
   became TIKKEN, so that STAP stays the instruction. The texts moved out of the code into a file per language.
 - Step 14 turns the stick into key codes, so the game has one way in; only changing a line's instruction is new
   (the keyboard types a new line instead).
+- Step 15 needed room in memory: the puzzles' rooms are packed (one byte a cell, only the room's own size: 250
+  bytes less a puzzle), and the save makes room for 40 puzzles (`BW4`; a 1.2 save is moved into it on loading).
+  `CALL` keeps one line to go back to, not a stack: enough for 16 lines.
+- Step 16 shows a tip on request only, never by itself; using one costs no medal.
+- Step 17 keeps the code simple: a prefix code for the cells (most are floor or wall) and one check symbol,
+  about 1 KB of 6502 with its tables and screen.
 - Step 11 shows only solved puzzles in the demo (or the first three, which teach the keys): a reference
   solution would give a puzzle away.
 

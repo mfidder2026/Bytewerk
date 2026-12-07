@@ -1,0 +1,34 @@
+# Bytewerk puzzle: a walking piece; the count says how far
+zone: 6
+name: COUNT THE STEPS
+task: 7 EAST, 3 SOUTH, 5 WEST, THEN THE LIFT
+name nl: TEL DE STAPPEN
+task nl: 7 OOST, 3 ZUID, 5 WEST, DAN DE LIFT
+hint: NO WALL TO STOP AT, SO COUNT: ADD THE STEPS, THEN CALL A WALKING PIECE
+hint 2: THE PIECE: MOVE, SUB 1, IF ZERO, BACK, AND A JUMP TO ITS FIRST LINE
+hint nl: GEEN MUUR OM BIJ TE STOPPEN, DUS TEL: PLUS DE STAPPEN, DAN DOE EEN LOOPSTUK
+hint 2 nl: HET STUK: STAP, MIN 1, ALS NUL, TERUG, EN GA NAAR ZIJN EERSTE REGEL
+goal: red
+map:
+###########
+#>r.......#
+#######...#
+#######...#
+#.L.......#
+###########
+solution:
+GRAB
+ADD 7
+CALL 11
+TURN R
+ADD 3
+CALL 11
+TURN R
+ADD 5
+CALL 11
+DROP
+MOVE
+SUB 1
+IF ZERO
+BACK
+JUMP 11

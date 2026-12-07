@@ -38,7 +38,7 @@ VS = os.path.join(BUILD, "bytewerk.vs")
 KEYS = lang.KEYS[LANG]
 K_DEL, K_RIGHT, K_DOWN, K_F3, K_PLUS, K_MINUS, SHIFT = 0, 2, 7, 5, 40, 43, 0x80
 K_N = 39
-DEF_ARG = {6: 2, 7: 2, 8: 0, 9: 1, 10: 1}
+DEF_ARG = {6: 2, 7: 2, 8: 0, 9: 1, 10: 1, 13: 0}
 
 
 class Mon(Monitor):
@@ -127,13 +127,14 @@ class C64:
         assert self.wait("testDone", 1), "no testDone"
 
     def state(self):
-        """rstatus, rsteps, rcur, then per robot (A, B): botPos, botDir, botHold, botA, botPc (src/bytewerk.asm)"""
+        """rstatus, rsteps, rcur, then per robot (A, B): botPos, botDir, botHold, botA, botPc; botRet (src/bytewerk.asm)"""
         r = self.read("rstatus", 14)
+        ret = self.read("botRet", 2)
         s = {"status": r[0], "steps": r[1] + 256 * r[2], "cur": r[3], "items": self.read("items", 160)}
         for k in range(2):
             pos, d, hold, a, pc = r[4 + k], r[6 + k], r[8 + k], r[10 + k], r[12 + k]
             s.update({"x" + "AB"[k]: pos & 15, "y" + "AB"[k]: pos >> 4, "dir" + "AB"[k]: d, "hold" + "AB"[k]: hold,
-                      "a" + "AB"[k]: a, "pc" + "AB"[k]: pc})
+                      "a" + "AB"[k]: a, "pc" + "AB"[k]: pc, "ret" + "AB"[k]: ret[k]})
         return s
 
     def keys(self, codes):
@@ -151,12 +152,12 @@ def prog_bytes(prog):
 def random_prog(rng):
     prog = []
     for _ in range(rng.randint(1, 16)):
-        op = rng.randint(1, 12)
+        op = rng.randint(1, len(vm.OPS) - 1)
         arg = {6: rng.randint(0, 6), 7: rng.randint(0, 6), 8: rng.randint(0, 15), 9: rng.randint(1, 9),
-               10: rng.randint(1, 9)}.get(op, 0)
+               10: rng.randint(1, 9), 13: rng.randint(0, 15)}.get(op, 0)
         prog.append((op, arg))
     if rng.random() < 0.2:                       # lines after an END: both must ignore them
-        prog += [(0, 0), (rng.randint(1, 12), 0)]
+        prog += [(0, 0), (rng.randint(1, len(vm.OPS) - 1), 0)]
     return prog
 
 
@@ -171,6 +172,11 @@ def fixed_progs():
         [p("IF SEE WALL"), p("TURN R"), p("MOVE"), p("GRAB"), p("DROP"), p("IF HOLD EMPTY"), p("JUMP 1")],
         [p("IF HOLD CRATE"), p("JUMP 16"), p("GRAB"), p("JUMP 1")],          # JUMP past the end
         [p("IF SEE EMPTY"), p("MOVE"), p("IF SEE LIFT"), p("DROP"), p("GRAB"), p("TURN R"), p("JUMP 1")],
+        [p("BACK"), p("MOVE")],                                  # BACK before any CALL: line 1 again
+        [p("CALL 4"), p("TURN R"), p("JUMP 1"), p("MOVE"), p("GRAB"), p("BACK")],
+        [p("CALL 3"), p("JUMP 1"), p("CALL 5"), p("BACK"), p("TURN L"), p("BACK")],   # a CALL in a called piece
+        [p("ADD 3"), p("CALL 5"), p("IF ZERO"), p("JUMP 9"), p("MOVE"), p("SUB 1"), p("BACK"), p("JUMP 2"),
+         p("CALL 16")],                                       # CALL past the end
     ]
 
 
@@ -263,8 +269,9 @@ def editor_test(c64, lvs):
     if not c64.wait("mode", 8):
         print("END: N after the last puzzle did not show the end")
         return False
-    # lvZone is still 4 (the last puzzle's zone) when the end starts: first zone 1's turn, then zone 5's
-    if not c64.wait("lvZone", 0, 60) or not c64.wait("lvZone", 4, 120) or c64.read("sfxI", 1)[0] == 0xff:
+    # lvZone is still 5 (the last puzzle's zone) when the end starts: first zone 1's turn, then zone 6's
+    last = len(levels.ZONES) - 1
+    if not c64.wait("lvZone", 0, 60) or not c64.wait("lvZone", last, 150) or c64.read("sfxI", 1)[0] == 0xff:
         print("END: the robot did not play the solutions (zone %d)" % c64.read("lvZone", 1)[0])
         ok = False
     return ok

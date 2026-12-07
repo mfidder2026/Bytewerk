@@ -9,7 +9,8 @@ VICE's monitor cannot move a joystick, so the test writes the game's own test jo
 frames, src/bytewerk.asm joyTick) and the game reads that instead of $dc00. It plays from the title with the stick
 alone: FIRE on the title and the card, a program built with left and right (the first puzzle's solution), FIRE to
 run it, FIRE when it is solved (the next puzzle); then FIRE with up / down for an argument, FIRE with left to delete,
-FIRE to stop a run, and the workshop's cursor. Screenshots: build/shot/joy_*.png.
+FIRE to stop a run, zone 6's instructions (CALL, BACK), a tip with UP after a failed run, and the workshop's
+cursor. Screenshots: build/shot/joy_*.png.
 """
 import argparse
 import os
@@ -23,7 +24,7 @@ from vmtest import LSUF, C64, Mon, PRG, ROOT, WATCHDOG, c64run, detached, free_p
 UP, DOWN, LEFT, RIGHT, FIRE = 1, 2, 4, 8, 16
 K_HOME, K_STOP, K_F5, SHIFT = 51, 63, 6, 0x80
 EDIT, RUN, DONE, CARD, TITLE, WSHOP = 0, 1, 4, 5, 6, 9
-SOLVED = 1
+SOLVED, FAILED = 1, 2
 
 
 def main():
@@ -53,7 +54,8 @@ def main():
     try:
         mon = Mon(port)
         mon.pokes = 0
-        c = C64(mon, symbols())
+        sym = symbols()
+        c = C64(mon, sym)
 
         def frames(n):
             t = c.read("tick", 1)[0]
@@ -115,6 +117,24 @@ def main():
         joy(FIRE)
         check("FIRE while it runs: back to the program", c.wait("mode", EDIT, 5), True)
         c.keys([K_HOME | SHIFT])
+
+        # zone 6: LEFT on the empty line gives its last instruction (BACK), then CALL
+        c.command(3, 30)
+        joy(LEFT)
+        check("zone 6: LEFT on the empty line: BACK", prog(1), [14, 0])
+        joy(UP, LEFT)
+        check("... UP, LEFT: it becomes CALL", (prog(1), c.read("progN", 1)[0]), ([13, 0], 1))
+        c.keys([K_HOME | SHIFT])
+
+        # a tip: UP after a failed run, the first one, then the second
+        c.command(3, 0)
+        joy(RIGHT, FIRE)
+        check("MOVE alone: not solved", c.wait("mode", DONE, 30) and c.read("rstatus", 1)[0], FAILED)
+        for k in range(2):
+            joy(UP)
+            h = sym["hint0_%d" % k]
+            check("UP after the run: tip %d in the band" % (k + 1), c.read("msgP", 2), [h & 255, h >> 8])
+        mon.run(['screenshot "%s" 2' % os.path.join(shots, "joy_tip_%s.png" % tag)])
 
         # the workshop: the stick moves the cell
         c.keys([K_STOP])

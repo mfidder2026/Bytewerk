@@ -26,11 +26,11 @@ def build_dir(lang=None):
 # the key (CIA 1: row * 8 + column) that types each instruction; the same table is in src/lang_*.asm (km)
 KEYS = {
     "en": {"MOVE": 36, "TURN L": 42, "TURN R": 17, "GRAB": 26, "DROP": 18, "IF SEE": 13, "IF HOLD": 29,
-           "JUMP": 34, "ADD": 10, "SUB": 30, "IF ZERO": 12, "WAIT": 9},
+           "JUMP": 34, "ADD": 10, "SUB": 30, "IF ZERO": 12, "WAIT": 9, "CALL": 20, "BACK": 28},
     #     M          L             R             G           D           S             H
-    #     J           A          U          Z              W
+    #     J           A          U          Z              W          C           B
     "nl": {"MOVE": 13, "TURN L": 42, "TURN R": 17, "GRAB": 26, "DROP": 12, "IF SEE": 33, "IF HOLD": 29,
-           "JUMP": 10, "ADD": 30, "SUB": 36, "IF ZERO": 35, "WAIT": 9},
+           "JUMP": 10, "ADD": 30, "SUB": 36, "IF ZERO": 35, "WAIT": 9, "CALL": 18, "BACK": 22},
     #     S STAP     L LINKS       R RECHTS      G GRIJP     Z ZET       I ALS ZIE     H ALS HEB
-    #     A GA NAAR   U PLUS     M MIN      0 ALS NUL      W WACHT
+    #     A GA NAAR   U PLUS     M MIN      0 ALS NUL      W WACHT     D DOE       T TERUG
 }

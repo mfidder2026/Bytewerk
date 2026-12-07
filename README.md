@@ -8,10 +8,11 @@ robot runs plays a note, so your program is also music. Written in 6502 assembly
 The intro, a short story without words told in seven scenes (English and Dutch), has its own
 folder: [intro/](intro/README.md).
 
-## Status: the whole game (steps 3-14)
+## Status: the whole game (steps 3-17)
 
-Thirty puzzles in five zones, one or two robots, medals, progress saved on disk, a title, help pages, an
-end, and a workshop where you build rooms of your own; in English and in Dutch, with the keyboard or a joystick.
+Thirty-six puzzles in six zones, one or two robots, medals, two tips per puzzle, progress saved on disk, a title,
+help pages, an end, and a workshop where you build rooms of your own and share them as a code; in English and in
+Dutch, with the keyboard or a joystick.
 `build/bytewerk.d64` holds the game (`build/nl/bytewerk.d64` the Dutch one): `LOAD"*",8,1` and `RUN`.
 
 | The title | A zone's card | Two robots (zone 5) |
@@ -32,16 +33,17 @@ end, and a workshop where you build rooms of your own; in English and in Dutch, 
   | 3 Sensor hall | + IF SEE, IF HOLD |
   | 4 Counting room | the sensors are off: + ADD, SUB, IF ZERO |
   | 5 The machine's heart | everything, + WAIT; two robots, each with its own program |
+  | 6 The control room | + CALL and BACK: a piece of program written once, called from anywhere |
 
   The editor only takes the zone's instructions. With two robots `CRSR RIGHT` switches between the
   programs; the robots take turns, one line each, and block each other; `IF SEE ROBOT` sees the other one.
 - **Medals:** solved is bronze; at most the par of lines or of steps is silver; both is gold (the lines
   of both programs count). A puzzle opens when the one before it is solved, so one can be skipped. The
   best medal per puzzle, the melody of the solution that won it (its first 32 sounds) and the workshop's
-  room are saved as `BYTEWERK.SAV` (3 blocks, mark `BW3`) on the game's disk when you go on to another
+  room are saved as `BYTEWERK.SAV` (4 blocks, mark `BW4`, room for 40 puzzles) on the game's disk when you go on to another
   puzzle or leave the workshop (the KERNAL saves it; the music and the band wait meanwhile) and loaded at the
   start. Older saves still load: `BW1` (1.0, medals only) and `BW2` (medals and melodies) keep the
-  workshop's first room.
+  workshop's first room; `BW3` (1.1 and 1.2: 32 places) moves its melodies and room to their new places.
 - **The screens:** the title (the logo in bevelled chrome blocks, the zones with a lamp per puzzle in its medal's
   colour, and a robot that carries crates to a lift in time with the music; `F1` play from the first unsolved
   puzzle, `F3` five help pages, `F5` the workshop), a card per zone, and after the
@@ -55,12 +57,23 @@ end, and a workshop where you build rooms of your own; in English and in Dutch, 
   built with keys. `CRSR` moves the blinking cell (with SHIFT back), `W` wall, `L` lift (a crate stays on
   it), `R` / `B` a red or blue crate, `SPACE` floor, `1` / `2` robot A or B (again: it turns right; a wall,
   lift or crate on robot B takes it away, robot A always stays), `G` the goal (red, blue, every crate).
-  `F1` makes it a puzzle with every instruction and the heart's look and music, once a crate of the goal's
+  `C` shows the room's code (below), `F1` makes it a puzzle with every instruction and the control room's look
+  and music, once a crate of the goal's
   kind is off a lift; it has no par and gives no medal. `N` or `P` in it goes back to building (the program
   stays), `RUN/STOP` to the title. The room is kept in 80 bytes (the goal, the robots, 9 x 8 cells of
   grid + 4 x item) and built into a puzzle's record when you test it.
 
   ![the workshop](docs/workshop.png)
+- **Room codes** (step 17, `C` in the workshop): the room as letters and digits, in groups of 5, to write down or
+  give to a friend; a code typed in below it (`RETURN`) becomes the workshop's room, a wrong one is refused
+  (`DEL` deletes, `RUN/STOP` goes back). The code holds the goal, the robots and every cell in a short prefix
+  code (floor 1 bit, wall 2, lift and crates 4, a crate on a lift 5), 5 bits a symbol from 32 letters and digits
+  without `I`, `O`, `0` and `1`, then a check symbol: one wrong letter never passes. The workshop's first room is
+  `J6JAA AAADK SAAAA AAAK`; the longest room needs 76 symbols. [tools/roomcode.py](tools/roomcode.py) does the
+  same in Python (`python tools/roomcode.py CODE` reads one).
+- **Tips** (step 16): every puzzle has two, in its file (`hint:`, `hint 2:`, and `nl` for Dutch). `?` in the
+  editor, or after a run (there the stick up does it too), puts the first one in the LED band, the next press
+  the second, and so on; they point the way without giving the program.
 - **The graphics** (step 10) run in multicolour character mode: a tile of 2 x 2 characters is 8 x 16 wide
   pixels in four colours, the black background, the zone's dark colour (`$d022`: shadows), light grey (`$d023`:
   metal, highlights) and the tile's own colour (crates red or cyan, the robot's chest, the lift's yellow arrow).
@@ -97,7 +110,8 @@ end, and a workshop where you build rooms of your own; in English and in Dutch, 
   edge. On the lifts the arrow rises with the music: one of 4 frames ([tools/tiles.py](tools/tiles.py)) on
   every eighth note.
 - **The keys:** `M` MOVE, `L` TURN L, `R` TURN R, `G` GRAB, `D` DROP, `S` IF SEE, `H` IF HOLD, `J` JUMP,
-  `A` ADD, `U` SUB, `Z` IF ZERO, `W` WAIT (a letter inserts its instruction at the cursor);
+  `A` ADD, `U` SUB, `Z` IF ZERO, `W` WAIT, `C` CALL, `B` BACK (a letter inserts its instruction at the cursor),
+  `?` a tip;
   `+` / `-` change the argument, `DEL` deletes a line, CRSR down / up moves the cursor,
   SHIFT + CLR HOME clears the program, CRSR RIGHT the other robot's program. `F1` run, `F3` fast, `F5` one
   step, `F7` stop, `N` / `P` the next or previous puzzle, `RUN/STOP` the title.
@@ -113,19 +127,22 @@ end, and a workshop where you build rooms of your own; in English and in Dutch, 
   [src/lang_en.asm](src/lang_en.asm) or [src/lang_nl.asm](src/lang_nl.asm) (with the same widths), the screens
   in [tools/texts.py](tools/texts.py), a puzzle's Dutch name and task in its file (`name nl:`, `task nl:`). The
   instructions have Dutch names and keys too: `S` STAP, `L` LINKS, `R` RECHTS, `G` GRIJP, `Z` ZET, `I` ALS ZIE,
-  `H` ALS HEB, `A` GA NAAR, `U` PLUS, `M` MIN, `0` ALS NUL, `W` WACHT; the steps are TIKKEN there (STAP is MOVE).
+  `H` ALS HEB, `A` GA NAAR, `U` PLUS, `M` MIN, `0` ALS NUL, `W` WACHT, `D` DOE, `T` TERUG; the steps are TIKKEN
+  there (STAP is MOVE).
   Both read and write the same `BYTEWERK.SAV`.
 
   | De titel | Het doolhof |
   |---|---|
   | ![de titel](docs/title_nl.png) | ![het doolhof](docs/maze_nl.png) |
 - **The VM** ([tools/vm.py](tools/vm.py) describes it): robots with a direction, a crate in their hands
-  and a register `a`; 12 instructions, `IF` skips the next line when it is false. A puzzle is solved
+  and a register `a`; 14 instructions, `IF` skips the next line when it is false, `CALL n` keeps the next line
+  and goes to line `n`, `BACK` goes on at the kept line (one level: a `CALL` in a called piece forgets the first). A puzzle is solved
   when every crate of the goal's kind stands on a lift and no robot holds one; it fails when the
   programs end first or after 999 steps.
 - **The puzzles** are text files in [levels/](levels/): the zone, a map, the task and reference
   solutions. `tools/levels.py` proves each one solvable with the Python VM, computes the par (lines and
-  steps) and writes the data for the C64. `tools/solve.py` finds the shortest straight program of a
+  steps) and writes the data for the C64: a record per puzzle with its room packed, one byte a cell (grid +
+  4 x item) for its own width and height only, and its two tips. `tools/solve.py` finds the shortest straight program of a
   one-robot puzzle (for designing them).
 - **The music** ([tools/music.py](tools/music.py), the intro's player): voices 1 and 2 play the zone's loop
   on its own chords, in three sections that grow with the puzzles solved in that zone: a calm bass, then
@@ -144,13 +161,15 @@ end, and a workshop where you build rooms of your own; in English and in Dutch, 
   melody, the melody kept for the end, the zone's music section and the gold medal; then it goes on to the
   end and checks that the robot plays there. `tools/savetest.py` plays from the `.d64` with a real 1541 in
   VICE: it saves twice, lists the disk, starts again and checks the medals, the melodies and what is open;
-  then it loads a save of version 1.0. `tools/wstest.py` builds a room in the workshop with the keys,
-  compares its bytes with what the keys should give, tests it, checks the puzzle's room against the one
-  Python builds, types and runs a program and compares the end with the Python VM. `tools/demotest.py`
+  then it loads a save of version 1.0 and one of 1.2. `tools/wstest.py` builds a room in the workshop with the
+  keys, compares its bytes with what the keys should give, tests it, checks the puzzle's room against the one
+  Python builds, types and runs a program and compares the end with the Python VM; then the room's code against
+  `tools/roomcode.py`, a wrong code typed in (refused) and another room's code (it becomes the room). `tools/demotest.py`
   waits on the title: the demo must start, solve two puzzles, keep nothing and stop on a key. The other tests
   switch the demo off (they write `$5a $a5` to `$cffe`, outside the program, before it runs).
   `tools/joytest.py` plays with the stick alone (the game's test joystick `joyFake`, since VICE's monitor cannot
-  move one): from the title to a solved puzzle, arguments, deleting, stopping a run, the workshop's cell. Every
+  move one): from the title to a solved puzzle, arguments, deleting, stopping a run, zone 6's CALL and BACK, the
+  tips after a failed run, the workshop's cell. Every
   test takes `--nl` for the Dutch build (its keys: [tools/lang.py](tools/lang.py)).
 
 ## Step 0, the border test (src/bordertest.asm)
@@ -211,6 +230,7 @@ python tools/demotest.py                                # the demo on the title 
 python tools/joytest.py                                 # the joystick (VICE); --ntsc; every test: --nl for Dutch
 python tools/gallery.py                                 # a screenshot of every screen, build/shot/gallery_pal.png; --ntsc
 python tools/solve.py levels/z1_03_turn_around.txt     # the shortest straight program of a puzzle
+python tools/roomcode.py J6JAA AAADK SAAAA AAAK         # what a room code holds
 python tools/levels.py --show                           # every puzzle's solution step by step
 python tools/build.py --src bordertest                  # step 0: build/bordertest.prg
 python tools/vshot.py build/bordertest.prg --borders    # PAL screenshot + open border rows

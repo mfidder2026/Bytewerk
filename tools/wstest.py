@@ -8,7 +8,9 @@ From the title, F5 opens the workshop. The test first asks for a goal no crate h
 builds a room key by key and compares the workshop's bytes (wsGoal ... wsCell) with what the keys should
 give; F1 turns it into a puzzle, whose room on the C64 must equal the one Python builds from those bytes.
 It types a program, runs it (F3) and compares the end with the Python VM (tools/vm.py); the medals stay as
-they were. N goes back to building the room, RUN/STOP to the title. Screenshots: build/shot/ws_*.png.
+they were. N goes back to building the room. C shows the room's code (tools/roomcode.py must give the same);
+a wrong code typed in is refused, another room's code becomes the room. RUN/STOP goes to the title.
+Screenshots: build/shot/ws_*.png.
 """
 import argparse
 import os
@@ -18,11 +20,17 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vm  # noqa: E402
+import roomcode  # noqa: E402
 from vmtest import LSUF, C64, Mon, PRG, ROOT, WATCHDOG, c64run, detached, free_port, key_codes, kill_tree, symbols  # noqa: E402
 
 K_RIGHT, K_DOWN, K_F1, K_F3, K_F5, K_N, K_STOP, SHIFT = 2, 7, 4, 5, 6, 39, 63, 0x80
 K_W, K_L, K_R, K_B, K_G, K_1, K_2, K_SPACE = 9, 42, 17, 28, 26, 56, 59, 60
-TITLE, EDIT, WSHOP, NLEVELS = 6, 0, 9, 30
+TITLE, EDIT, WSHOP, CODEM, NLEVELS = 6, 0, 9, 10, 36
+K_C, K_RETURN, K_DEL = 20, 1, 0
+# the code's letters and digits: their keys (CIA row * 8 + column)
+CODE_KEYS = dict(zip("ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
+                     [10, 28, 20, 18, 14, 21, 26, 29, 34, 37, 42, 36, 39, 41, 62, 17, 13, 22, 30, 31, 9, 23, 25, 12,
+                      59, 8, 11, 16, 19, 24, 27, 32]))
 
 
 def room(ws):
@@ -109,6 +117,30 @@ def main():
         c64.keys([K_N])
         check("N goes back to the room", c64.wait("mode", WSHOP, 5), True)
         check("the room is still there", c64.read("wsGoal", 80), ws)
+
+        # the room's code
+        c64.keys([K_C])
+        check("C shows the room's code", c64.wait("mode", CODEM, 5), True)
+        code = roomcode.encode(ws)
+        n = c64.read("codeN", 1)[0]
+        got = "".join(roomcode.ALPHA[v] for v in c64.read("codeSym", n))
+        check("the code as tools/roomcode.py makes it", got, code)
+        mon.run(['screenshot "%s" 2' % os.path.join(shots, "ws_code_%s.png" % tag)])
+        bad = code[:-1] + roomcode.ALPHA[(roomcode.ALPHA.index(code[-1]) + 1) % 32]
+        c64.keys([CODE_KEYS[ch] for ch in bad] + [K_RETURN])
+        time.sleep(0.5)
+        nb = sym["bandCodeBad"]
+        check("a wrong code is refused", (c64.read("mode", 1)[0], c64.read("msgP", 2)), (CODEM, [nb & 255, nb >> 8]))
+        check("the room stays", c64.read("wsGoal", 80), ws)
+        # another room: every kind of cell, two robots
+        other = [3, 9, 8, 2, 2, 1, 1, 1] + [0] * 72
+        for i, c in enumerate([1, 2, 4, 8, 6, 10, 1, 1, 2]):
+            other[8 + 3 * 9 + i] = c
+        other_code = roomcode.encode(other)
+        c64.keys([K_DEL] * len(bad) + [CODE_KEYS[ch] for ch in other_code] + [K_RETURN])
+        check("a right code: back to building", c64.wait("mode", WSHOP, 5), True)
+        check("the code's room", c64.read("wsGoal", 80), roomcode.decode(other_code))
+        mon.run(['screenshot "%s" 2' % os.path.join(shots, "ws_coded_%s.png" % tag)])
         c64.keys([K_STOP])
         check("RUN/STOP: the title", c64.wait("mode", TITLE, 5), True)
         try:

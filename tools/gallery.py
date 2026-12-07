@@ -18,8 +18,9 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vmtest import LSUF, C64, Mon, PRG, ROOT, WATCHDOG, c64run, detached, free_port, kill_tree, symbols  # noqa: E402
 
-K_F1, K_F3, K_F5, K_N, K_SPACE, K_STOP = 4, 5, 6, 39, 60, 63
-TITLE, EDIT, DONE, CARD, HELP, ENDM, WSHOP = 6, 0, 4, 5, 7, 8, 9
+K_F1, K_F3, K_F5, K_N, K_SPACE, K_STOP, K_C = 4, 5, 6, 39, 60, 63, 20
+TITLE, EDIT, DONE, CARD, HELP, ENDM, WSHOP, CODEM = 6, 0, 4, 5, 7, 8, 9, 10
+NLEVELS = 36
 
 
 def main():
@@ -59,14 +60,15 @@ def main():
             shot("help%d" % (p + 1))
             c.keys([K_SPACE])
         assert c.wait("mode", TITLE)
-        for z, lvl in enumerate((0, 6, 12, 18, 24)):
-            c.write([("medal", [3] * lvl + [0] * (30 - lvl)), ("cardZone", [0xff]), ("noSave", [0]), ("saveReq", [0])])
+        for z, lvl in enumerate((0, 6, 12, 18, 24, 30)):
+            c.write([("medal", [3] * lvl + [0] * (NLEVELS - lvl)), ("cardZone", [0xff]), ("noSave", [0]),
+                     ("saveReq", [0])])
             c.keys([K_F1])
             assert c.wait("mode", CARD), "no card %d" % (z + 1)
             shot("card%d" % (z + 1))
             c.keys([K_SPACE])
             assert c.wait("mode", EDIT)
-            c.command(2, lvl + 3 if z < 4 else 26)       # a puzzle of the zone, its solution typed in
+            c.command(2, lvl + 3 if z < 4 else lvl + 2)  # a puzzle of the zone, its solution typed in
             shot("zone%d" % (z + 1))
             c.keys([K_STOP])
             assert c.wait("mode", TITLE)
@@ -82,11 +84,16 @@ def main():
         c.keys([K_F5])
         assert c.wait("mode", WSHOP)
         shot("workshop", 0.3)
+        c.keys([K_C])
+        assert c.wait("mode", CODEM)
+        shot("room code", 0.3)
+        c.keys([K_STOP])
+        assert c.wait("mode", WSHOP)
         c.keys([K_STOP])
         assert c.wait("mode", TITLE)
-        med = [3] * 30
-        med[7], med[13], med[20] = 0, 2, 1
-        c.write([("medal", med), ("lvl", [29]), ("rstatus", [1]), ("mode", [DONE])])
+        med = [3] * NLEVELS
+        med[7], med[13], med[20], med[33] = 0, 2, 1, 2
+        c.write([("medal", med), ("lvl", [NLEVELS - 1]), ("rstatus", [1]), ("mode", [DONE])])
         c.keys([K_N])
         assert c.wait("mode", ENDM)
         shot("end", 3.0)

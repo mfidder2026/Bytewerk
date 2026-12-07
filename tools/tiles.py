@@ -33,6 +33,7 @@ ZONES = [
     (6, 15, 3, 0),              # 3 sensor hall: blue panels, cyan lamps
     (11, 15, 5, 0),             # 4 counting room: rails with green beads
     (4, 15, 2, 0),              # 5 the machine's heart: purple pipes, red rings
+    (8, 15, 7, 0),              # 6 the control room: orange panels with yellow lamps and switches
 ]
 CRATE_RED, CRATE_BLUE = 2, 3    # the crates' own colours (and the robot's chest while it holds one)
 ROBOT_A, ROBOT_B = 1, 5         # the robots' chests, empty-handed
@@ -182,7 +183,7 @@ TILES["ROBOTE"] = ROBOT_E
 TILES["ROBOTS"] = flip_v(ROBOT_N)
 TILES["ROBOTW"] = flip_h(ROBOT_E)
 
-# the walls of zones 2-5 (zone 1: WALL)
+# the walls of zones 2-6 (zone 1: WALL)
 TILES["WALL2"] = [              # the turning engine: a brass plate with a gear
     "mmmmmmm.",
     "m#dddd#.",
@@ -253,6 +254,24 @@ TILES["WALL5"] = [              # the heart: pipes with rings
     "dd#ddd.d",
     "dd#ddd.d",
     "dddddd.d",
+    "........",
+]
+TILES["WALL6"] = [              # the control room: a panel with a lamp, switches and a dial
+    "mmmmmmmm",
+    "mddddddd",
+    "md##dd#d",
+    "md##dddd",
+    "mddddddd",
+    "mdmdmdmd",
+    "md#d#dmd",
+    "mdmdmdmd",
+    "mddddddd",
+    "mdmmmmdd",
+    "mdm##mdd",
+    "mdmmmmdd",
+    "mddddd#d",
+    "mddddddd",
+    "dddddddd",
     "........",
 ]
 # the workshop's cursor: four white corners
@@ -368,7 +387,7 @@ def preview():
     zw = len(room[0]) * 16
     im = Image.new("RGB", (len(ZONES) * (zw + 8) + 8, len(room) * 16 + 16 + 40), PAL[0])
     for z, (d022, d023, wall, floor) in enumerate(ZONES):
-        walls = ["WALL", "WALL2", "WALL3", "WALL4", "WALL5"][z]
+        walls = ["WALL", "WALL2", "WALL3", "WALL4", "WALL5", "WALL6"][z]
         for y, row in enumerate(room):
             for x, c in enumerate(row):
                 name, own = {"W": (walls, wall), ".": ("FLOOR", floor), "L": ("LIFT", LIFT_OWN),

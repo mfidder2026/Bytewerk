@@ -65,6 +65,7 @@
 .const HELP = 7
 .const ENDM = 8                 // the end
 .const WSHOP = 9                // the workshop: building a room
+.const CODEM = 10               // the workshop's room code
 .const WSKEYS = 17              // its lines of keys (txtWsKeys)
 .const LAYERMAX = 32            // the program's melody after a solution: at most 32 eighths (2 bars)
 .const LAYERWAIT = 8            // eighths before it starts (the fanfare)
@@ -84,6 +85,9 @@
 .const K_N = 39
 .const K_P = 41
 .const K_SPACE = 60
+.const K_RETURN = 1
+.const K_TIP = 55               // the key with / and ?: a tip
+.const K_C = 20
 .const K_STOP = 63
 .const SHIFT = $80
 
@@ -100,14 +104,15 @@
 .const C_CURSOR = 7
 .const C_PC = 5
 
-// a puzzle's record (tools/levels.py)
+.const NSLOT = 40                // puzzles BYTEWERK.SAV has room for
+
+// a puzzle's record (tools/levels.py): the head, name, task, two reference solutions, then the room (LV_CELLS:
+// lvW * lvH cells, row by row, each grid | item * 4)
 .const LVHEAD = 14
 .const LV_NAME = 14
 .const LV_TASK = 38
-.const LV_GRID = 78
-.const LV_ITEMS = 238
-.const LV_SOLA = 398
-.const LV_SOLB = 430
+.const LV_SOLA = 78
+.const LV_SOLB = 110
 
 // zero page
 .label za      = $02
@@ -137,8 +142,7 @@
 .label op      = $2a
 .label arg     = $2b
 .label ahead   = $2c
-.label gp      = $2d            // 2: the level's grid
-.label ip      = $2f            // 2: the level's items
+.label gp      = $2d            // 2: the level's room (its cells)
 .label cx      = $31
 .label jv      = $32            // 2: the jump to an instruction
 .label dirty   = $34
@@ -391,6 +395,8 @@ found:  sty rbot
         sta ra
         lda botPc,y
         sta rpc
+        lda botRet,y
+        sta rret
         lda #$ff                // the other robot: an obstacle
         sta otherPos
         lda nbots
@@ -481,6 +487,8 @@ stepEnd: {
         sta botA,y
         lda rpc
         sta botPc,y
+        lda rret
+        sta botRet,y
         inc rsteps
         bne !+
         inc rsteps+1
@@ -622,6 +630,18 @@ opSub: {
         jmp stepEnd
 }
 opWait: jmp stepEnd
+opCall: {
+        lda rpc                 // the line after this one
+        sta rret
+        lda arg
+        sta rpc
+        jmp stepEnd
+}
+opBack: {
+        lda rret
+        sta rpc
+        jmp stepEnd
+}
 
 // carry = the tile in front is thing arg (0 EMPTY, 1 WALL, 2 CRATE, 3 RED, 4 BLUE, 5 LIFT)
 see: {
@@ -778,8 +798,7 @@ rec:    ldy #LVHEAD-1
         sec
         sbc lvH
         sta oy
-        AddPtr(lp, LV_GRID, gp)
-        AddPtr(lp, LV_ITEMS, ip)
+        AddPtr(lp, LV_CELLS, gp)
         AddPtr(lp, LV_NAME, tp) // the name, centred, into the top sprites
         jsr topName
         jsr statForce
@@ -789,14 +808,40 @@ rec:    ldy #LVHEAD-1
 
 // the room and the robot as at the start
 resetRoom: {
-        ldy #0
-!:      lda (gp),y
-        sta grid,y
-        lda (ip),y
-        sta items,y
-        iny
-        cpy #160
+        ldx #0                  // walls everywhere, nothing on them
+!:      lda #1
+        sta grid,x
+        lda #0
+        sta items,x
+        inx
+        cpx #160
         bne !-
+        ldy #0                  // then the room's cells, row by row
+        sty t1                  // the row's first tile
+lr:     ldx t1
+        lda lvW
+        sta t2
+lc:     lda (gp),y
+        and #3
+        sta grid,x
+        lda (gp),y
+        lsr
+        lsr
+        sta items,x
+        inx
+        iny
+        dec t2
+        bne lc
+        lda t1
+        clc
+        adc #16
+        sta t1
+        lsr
+        lsr
+        lsr
+        lsr
+        cmp lvH
+        bcc lr
         lda lvY                 // the robots
         asl
         asl
@@ -822,6 +867,7 @@ resetRoom: {
 !:      sta botHold,x
         sta botA,x
         sta botPc,x
+        sta botRet,x
         dex
         bpl !-
         sta rcur
@@ -966,12 +1012,12 @@ setMode: {
         bne !+
         lda lvZone              // editing: the zone's own text
         clc
-        adc #7
+        adc #10
 !:      cmp #SOLVED+3
         bne !+
         lda lastMedal           // solved: the medal
         clc
-        adc #11
+        adc #6
 !:      tax
         lda bandHi,x
         tay
@@ -1038,6 +1084,9 @@ np:     lda lvl                 // the workshop's room: N and P go back to build
         bne !+
         jsr saveGame
         jmp toEdit
+!:      cpx #K_TIP
+        bne !+
+        jmp tipKey
 !:      lda mode
         beq edit
         cmp #DONE
@@ -1153,9 +1202,14 @@ loadGame: {
         lda saveBuf+2
         cmp #'1'
         bcc bad
-        cmp #'3'+1
+        cmp #'4'+1
         bcs bad
-        lda mark+2              // saved again as BW3 (a 1.0 or 1.1 save keeps the workshop's first room)
+        cmp #'4'
+        beq !+
+        lda #$36                // BASIC off: oldSave lies under it
+        sta $01
+        jsr oldSave
+!:      lda mark+2              // saved again as BW4 (a 1.0 or 1.1 save keeps the workshop's first room)
         sta saveBuf+2
         rts
 bad:    ldx #2                  // no progress
@@ -1163,7 +1217,7 @@ bad:    ldx #2                  // no progress
         sta saveBuf,x
         dex
         bpl !-
-        ldx #NLEVELS-1
+        ldx #NSLOT-1
         lda #0
 !:      sta medal,x
         dex
@@ -1232,7 +1286,8 @@ saveGame: {
 out:    rts
 }
 
-mark:       .text "BW3"           // "BW1" (1.0: medals) and "BW2" (medals, melodies) load too
+mark:       .text "BW4"           // "BW1" (1.0: medals), "BW2" (medals, melodies) and "BW3" (1.2) load too
+
 .encoding "petscii_upper"       // what the drive reads
 fnName:     .text "BYTEWERK.SAV"
 .label fnLen = * - fnName
@@ -2730,6 +2785,7 @@ botHold:    .byte 0, 0
 botA:       .byte 0, 0
 botPc:      .byte 0, 0
 botN:       .byte 0, 0          // its program's lines
+botRet:     .byte 0, 0          // the line after its last CALL (BACK goes on there)
 nbots:      .byte 1
 edBot:      .byte 0             // the robot whose program the editor has (in prog; the other one in progAlt)
 rpos:       .byte 0             // the robot that runs now: y * 16 + x
@@ -2737,6 +2793,7 @@ rdir:       .byte 0
 rhold:      .byte 0
 ra:         .byte 0
 rpc:        .byte 0
+rret:       .byte 0
 rbot:       .byte 0
 otherPos:   .byte 0
 progN:      .byte 0
@@ -2778,9 +2835,10 @@ layerN:     .byte 0
 layerI:     .byte 0
 layerW:     .byte 0
 // the progress, saved to disk as BYTEWERK.SAV: a mark, then the best medal per puzzle
-saveBuf:    .text "BW3"
-medal:      .fill 32, 0         // (NLEVELS used) 0 none, 1 bronze, 2 silver, 3 gold
-melody:     .fill 32*16, 0      // per puzzle: the melody of its best solution, 32 sounds, 2 per byte (high 4 bits first)
+.errorif NLEVELS > NSLOT, "BYTEWERK.SAV: no room for every puzzle"
+saveBuf:    .text "BW4"
+medal:      .fill NSLOT, 0      // (NLEVELS used) 0 none, 1 bronze, 2 silver, 3 gold
+melody:     .fill NSLOT*16, 0   // per puzzle: the melody of its best solution, 32 sounds, 2 per byte (high 4 bits first)
 // the workshop's room: the goal, robot A, robot B, then its inside (9 x 8 cells: grid | item * 4)
 wsGoal:     .byte 1
 wsAX:       .byte 2
@@ -2792,7 +2850,7 @@ wsBY:       .byte 0
 wsBDir:     .byte 0
 wsCell:     .fill 72, (i == 3*9+4) ? 4 : (i == 3*9+7) ? 2 : 0
 .label saveEnd = *
-.errorif NLEVELS != 30, "txtPuzzle says OF 30"
+.errorif NLEVELS != 36, "txtPuzzle says OF 36"
 demo:       .byte 0             // the demo runs
 demoT:      .word 0             // frames on the title without a key
 demoW:      .word 0             // frames since the demo's puzzle was done
@@ -2805,15 +2863,15 @@ dev:        .byte 8             // the drive
 curSect:    .byte $ff
 // the sound of an instruction while typing it
 opSnd:      .byte SND_NONE, SND_MOVE, SND_TURNL, SND_TURNR, SND_GRAB, SND_DROP, SND_YES, SND_YES, SND_NONE
-            .byte SND_ADD, SND_SUB, SND_YES, SND_NONE
+            .byte SND_ADD, SND_SUB, SND_YES, SND_NONE, SND_NONE, SND_NONE
 cbuf:       .fill 40, 32
 lineBuf:    .fill 17, 32
 
 delta:      .byte $f0, 1, 16, $ff               // north, east, south, west
 opL:        .byte 0, <opMove, <opTurnL, <opTurnR, <opGrab, <opDrop, <opIfSee, <opIfHold
-            .byte <opJump, <opAdd, <opSub, <opIfZero, <opWait
+            .byte <opJump, <opAdd, <opSub, <opIfZero, <opWait, <opCall, <opBack
 opH:        .byte 0, >opMove, >opTurnL, >opTurnR, >opGrab, >opDrop, >opIfSee, >opIfHold
-            .byte >opJump, >opAdd, >opSub, >opIfZero, >opWait
+            .byte >opJump, >opAdd, >opSub, >opIfZero, >opWait, >opCall, >opBack
 
 // the instructions: name, its length, the kind of argument (1 thing, 2 line, 3 number), the first argument
 #if NL
@@ -2821,9 +2879,10 @@ opH:        .byte 0, >opMove, >opTurnL, >opTurnR, >opGrab, >opDrop, >opIfSee, >o
 #else
     #import "lang_en.asm"
 #endif
-opOff:      .fill 13, i == 0 ? 0 : (i-1)*7
-argKind:    .byte 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 3, 0, 0
-defArg:     .byte 0, 0, 0, 0, 0, 0, 2, 2, 0, 1, 1, 0, 0
+.const NOPS = 15                // END and 14 instructions
+opOff:      .fill NOPS, i == 0 ? 0 : (i-1)*7
+argKind:    .byte 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 3, 0, 0, 2, 0
+defArg:     .byte 0, 0, 0, 0, 0, 0, 2, 2, 0, 1, 1, 0, 0, 0, 0
 argMin:     .byte 0, 0, 0, 1
 argMax:     .byte 0, 6, 15, 9
 
@@ -2835,12 +2894,12 @@ rowMask:    .byte $ff, $7f, $ff, $ff, $ff, $ff, $ef, $ff    // without the SHIFT
 
 holdCol:    .byte MC_ROBA, MC_RED, MC_BLUE  // the robot (holding nothing, red, blue), the crates
 holdColB:   .byte MC_ROBB, MC_RED, MC_BLUE  // robot B
-zoneWall:   .byte T_WALL, T_WALL2, T_WALL3, T_WALL4, T_WALL5    // per zone
-zoneWallMC: .fill 5, ZWALL.get(i)   // its wall's colour RAM (multicolour, tools/tiles.py)
-zoneFloorCol: .fill 5, ZFLOOR.get(i)
-zoneD022:   .fill 5, ZD022.get(i)
-zoneD023:   .fill 5, ZD023.get(i)
-zoneTxtCol: .byte 1, 7, 3, 5, 4     // its name at the end
+zoneWall:   .byte T_WALL, T_WALL2, T_WALL3, T_WALL4, T_WALL5, T_WALL6    // per zone
+zoneWallMC: .fill ZWALL.size(), ZWALL.get(i)   // its wall's colour RAM (multicolour, tools/tiles.py)
+zoneFloorCol: .fill ZFLOOR.size(), ZFLOOR.get(i)
+zoneD022:   .fill ZD022.size(), ZD022.get(i)
+zoneD023:   .fill ZD023.size(), ZD023.get(i)
+zoneTxtCol: .byte 1, 7, 3, 5, 4, 2  // its name at the end
 cardZone:   .byte $ff           // the zone whose card was shown last
 helpPg:     .byte 0
 endBar:     .byte 0
@@ -2859,12 +2918,14 @@ medalLampCol: .byte 8+1, 8+2, 8+1, 8+7
 r6:         .byte 0, 6, 12, 18
 modeCol:    .byte 1, 5, 5, 5, 7, 2, 2
 
+// the band's texts: the modes (modeIdx: 0-6), the medals (7-9), editing per zone (10-15)
 bandLo:     .byte 0, <bandRun, <bandRun, <bandStep, <bandSolved, <bandFailed, <bandLong
-            .byte <bandEdit0, <bandEdit1, <bandEdit2, <bandEdit3, <bandEdit4
             .byte <bandBronze, <bandSilver, <bandGold
+            .byte <bandEdit0, <bandEdit1, <bandEdit2, <bandEdit3, <bandEdit4, <bandEdit5
 bandHi:     .byte 0, >bandRun, >bandRun, >bandStep, >bandSolved, >bandFailed, >bandLong
-            .byte >bandEdit0, >bandEdit1, >bandEdit2, >bandEdit3, >bandEdit4
             .byte >bandBronze, >bandSilver, >bandGold
+            .byte >bandEdit0, >bandEdit1, >bandEdit2, >bandEdit3, >bandEdit4, >bandEdit5
+.errorif NZONES != 6, "bandLo: an editing text per zone"
 
 .align $100
 bandCol:
@@ -2878,6 +2939,634 @@ bandCol:
 
 #import "gen/texts.asm"
 
+
+// a save of 1.0-1.2 (BW1-BW3: 32 medals, 32 melodies, the room) into this layout (NSLOT of each): the room and the
+// melodies move up, the new puzzles have none
+.const OLDMEL = 3 + 32                  // in the old file: the melodies, then the workshop's room
+.const OLDWS = OLDMEL + 32*16
+.const WSLEN = saveEnd - wsGoal
+oldSave: {
+        lda saveBuf+2
+        cmp #'3'
+        bne mel
+        ldx #WSLEN-1            // BW3: the room (in a BW1 or BW2 file it was never there: the first room stays)
+ws:     lda saveBuf+OLDWS,x
+        sta wsGoal,x
+        dex
+        bpl ws
+mel:    lda saveBuf+2
+        cmp #'2'
+        bcc z
+        lda #<(saveBuf+OLDMEL+32*16-1)  // BW2, BW3: the melodies, from the last byte down (they overlap)
+        sta tp
+        lda #>(saveBuf+OLDMEL+32*16-1)
+        sta tp+1
+        lda #<(melody+32*16-1)
+        sta sp
+        lda #>(melody+32*16-1)
+        sta sp+1
+        ldx #2                  // 512 bytes: 2 x 256
+        lda #0
+        sta t0
+mv:     ldy #0
+        lda (tp),y
+        sta (sp),y
+        lda tp
+        bne !+
+        dec tp+1
+!:      dec tp
+        lda sp
+        bne !+
+        dec sp+1
+!:      dec sp
+        dec t0
+        bne mv
+        dex
+        bne mv
+z:      ldx #NSLOT-32-1         // the new puzzles: no medal, no melody
+        lda #0
+!:      sta medal+32,x
+        dex
+        bpl !-
+        ldx #(NSLOT-32)*16-1
+!:      sta melody+32*16,x
+        dex
+        bpl !-
+        rts
+}
+
+// =====================================================================
+//  the tips: ? (or the stick up after a run) puts the puzzle's next tip
+//  in the band, the first and the second in turn
+// =====================================================================
+tipKey: {
+        lda mode
+        beq ok
+        cmp #DONE
+        bne out
+ok:     ldx lvl
+        cpx #NLEVELS            // the workshop's room has none
+        bcs err
+        cpx tipLvl              // another puzzle: its first tip first
+        beq !+
+        stx tipLvl
+        lda #0
+        sta tipN
+!:      txa
+        asl
+        ora tipN
+        tax
+        lda hintLo,x
+        ldy hintHi,x
+        tax
+        tya
+        stx msgP
+        sta msgP+1
+        lda #0
+        sta msgI
+        lda tipN
+        eor #1
+        sta tipN
+        lda #SFX_PAGE
+        jmp sfxRun
+err:    lda #SFX_ERR
+        jmp sfxRun
+out:    rts
+}
+tipLvl: .byte $ff
+tipN:   .byte 0
+
+// =====================================================================
+//  the room code (C in the workshop): the room as letters and digits to
+//  share, and a code typed in becomes the room. tools/roomcode.py does the
+//  same. The bits, high bit first: the goal (2), two robots (1), robot A's
+//  cell (7: y * 9 + x of the inside) and direction (2), robot B's (only with
+//  two), then the 72 cells: floor 0, wall 10, lift 1100, red 1101, blue
+//  1110, red on a lift 11110, blue on a lift 11111. Five bits a symbol
+//  (zeros fill the last one), then a check symbol.
+// =====================================================================
+.const CODEMAX = 80             // symbols (the longest room: 76)
+.const CODEROW = 7              // this room's code: rows 7-9
+.const INROW = 15               // the code typed in: rows 15-17
+
+codeOpen: {
+        lda #CODEM
+        sta mode
+        jsr clearScr
+        jsr titlePal
+        lda #<txtCodeName
+        sta tp
+        lda #>txtCodeName
+        sta tp+1
+        jsr topName
+        lda #<txtCodeThis
+        sta tp
+        lda #>txtCodeThis
+        sta tp+1
+        lda #3
+        sta colr
+        lda #12
+        ldx #CODEROW-2
+        ldy #2
+        jsr printAt
+        lda #<txtCodeType
+        sta tp
+        lda #>txtCodeType
+        sta tp+1
+        lda #12
+        ldx #INROW-2
+        ldy #2
+        jsr printAt
+        jsr codeEnc
+        lda #<codeSym
+        sta tp
+        lda #>codeSym
+        sta tp+1
+        lda codeN
+        ldx #CODEROW
+        ldy #1
+        jsr drawSyms
+        lda #0
+        sta inN
+        jsr drawIn
+        lda #<bandCode
+        ldx #>bandCode
+        jmp setBand
+}
+
+// the keys on the code's screen
+codeKey: {
+        cpx #K_STOP
+        bne !+
+        jmp wsEdit
+!:      cpx #K_DEL
+        bne !+
+        lda inN
+        beq out
+        dec inN
+        jmp drawIn
+!:      cpx #K_RETURN
+        bne !+
+        jmp codeIn
+!:      lda keyChar,x
+        beq out
+        ldy inN
+        cpy #CODEMAX
+        bcs out
+        sec
+        sbc #1
+        sta inSym,y
+        inc inN
+        lda #SFX_TICK
+        jsr sfxRun
+        jmp drawIn
+out:    rts
+}
+
+// the typed symbols, and a cursor after them
+drawIn: {
+        lda #<inSym
+        sta tp
+        lda #>inSym
+        sta tp+1
+        lda inN
+        ldx #INROW
+        ldy #7
+        jmp drawSyms
+}
+
+// A symbols of (tp) from row X on: groups of 5, 6 groups a row (columns 2-36), in colour Y; where you type
+// (inSym) a cursor after them
+drawSyms: {
+        sta t3
+        sty colr
+        stx t2
+        ldy #0                  // the three rows: empty
+        jsr rowCol
+        ldy #119
+!:      lda #32
+        sta (sp),y
+        lda colr
+        sta (cp),y
+        dey
+        bpl !-
+        lda #0
+        sta t0                  // the symbol
+        sta t1                  // its place on the row
+nx:     lda t1
+        cmp #30
+        bcc !+
+        lda #0
+        sta t1
+        inc t2
+!:      lda t1                  // column 2 + t1 + t1 / 5
+        jsr div5
+        clc
+        adc t1
+        adc #2
+        tay
+        ldx t2
+        jsr rowCol
+        ldy t0
+        cpy t3
+        beq cur
+        lda (tp),y
+        tax
+        lda codeAlpha,x
+        ldy #0
+        sta (sp),y
+        inc t0
+        inc t1
+        jmp nx
+cur:    lda tp
+        cmp #<inSym
+        bne out
+        lda tp+1
+        cmp #>inSym
+        bne out
+        cpy #CODEMAX
+        bcs out
+        lda #'-'
+        ldy #0
+        sta (sp),y
+out:    rts
+}
+// A = A / 5 (A < 40)
+div5: {
+        ldx #0
+!:      cmp #5
+        bcc d
+        sbc #5
+        inx
+        bne !-
+d:      txa
+        rts
+}
+
+// the room (wsGoal ... wsCell) as symbols: codeSym, codeN
+codeEnc: {
+        lda #0
+        sta codeN
+        sta cAcc
+        sta cBits
+        lda wsGoal
+        ldx #2
+        jsr putBits
+        ldx wsBots
+        dex
+        txa
+        ldx #1
+        jsr putBits
+        lda wsAX
+        ldy wsAY
+        jsr cellOf
+        ldx #7
+        jsr putBits
+        lda wsADir
+        ldx #2
+        jsr putBits
+        lda wsBots
+        cmp #2
+        bne cells
+        lda wsBX
+        ldy wsBY
+        jsr cellOf
+        ldx #7
+        jsr putBits
+        lda wsBDir
+        ldx #2
+        jsr putBits
+cells:  lda #0
+        sta cI
+!:      ldy cI
+        ldx wsCell,y
+        lda cellBits,x
+        pha
+        lda cellLen,x
+        tax
+        pla
+        jsr putBits
+        inc cI
+        lda cI
+        cmp #72
+        bne !-
+!:      lda cBits               // zeros fill the last symbol
+        beq chk
+        lda #0
+        ldx #1
+        jsr putBits
+        jmp !-
+chk:    jsr codeSum
+        ldy codeN
+        sta codeSym,y
+        inc codeN
+        rts
+}
+
+// A = the inside's cell of x A, y Y (1-9, 1-8): (y - 1) * 9 + x - 1
+cellOf: {
+        sta t0
+        dey
+        tya
+        asl
+        asl
+        asl
+        sty t1
+        clc
+        adc t1
+        adc t0
+        sec
+        sbc #1
+        rts
+}
+
+// the low X bits of A, high bit first, into codeSym (5 a symbol)
+putBits: {
+        stx t1
+        sta t0
+        lda #8
+        sec
+        sbc t1
+        tax
+        beq go
+!:      asl t0
+        dex
+        bne !-
+go:     ldx t1
+loop:   asl t0
+        rol cAcc
+        inc cBits
+        lda cBits
+        cmp #5
+        bne !+
+        ldy codeN
+        lda cAcc
+        sta codeSym,y
+        inc codeN
+        lda #0
+        sta cAcc
+        sta cBits
+!:      dex
+        bne loop
+        rts
+}
+
+// A = the check symbol of codeSym[0 .. codeN-1]: rotate 5 bits left, then xor the symbol
+codeSum: {
+        lda #0
+        ldx #0
+!:      cpx codeN
+        beq d
+        asl
+        cmp #32
+        bcc !+
+        and #31
+        ora #1
+!:      eor codeSym,x
+        inx
+        bne !--
+d:      rts
+}
+
+// RETURN: the typed code into the room, if it is right
+codeIn: {
+        ldx inN                 // the typed symbols into codeSym: the check over all but the last
+        cpx #2
+        bcc bad
+        dex
+        stx codeN
+!:      lda inSym,x
+        sta codeSym,x
+        dex
+        bpl !-
+        jsr codeSum
+        ldx codeN
+        cmp codeSym,x
+        bne bad
+        lda #0
+        sta rI
+        sta rBits
+        sta rEnd
+        ldx #2                  // the goal: 1-3
+        jsr getBits
+        bcs bad
+        beq bad
+        sta nGoal
+        ldx #1
+        jsr getBits
+        bcs bad
+        clc
+        adc #1
+        sta nBots
+        ldx #7
+        jsr getBits
+        bcs bad
+        sta nA
+        cmp #72
+        bcs bad
+        ldx #2
+        jsr getBits
+        bcs bad
+        sta nADir
+        jmp two
+bad:    lda #SFX_ERR            // (here: in reach of every branch)
+        jsr sfxRun
+        lda #<bandCodeBad
+        ldx #>bandCodeBad
+        jmp setBand
+two:    lda #0
+        sta nB
+        sta nBDir
+        lda nBots
+        cmp #2
+        bne cells
+        ldx #7
+        jsr getBits
+        bcs bad
+        sta nB
+        cmp #72
+        bcs bad
+        cmp nA
+        beq bad
+        ldx #2
+        jsr getBits
+        bcs bad
+        sta nBDir
+cells:  lda #0
+        sta cI
+!:      jsr getCell
+        bcs bad
+        ldy cI
+        sta nCell,y
+        inc cI
+        lda cI
+        cmp #72
+        bne !-
+                                // the rest: only zeros in the last symbol, no symbol left over, the robots on floor
+!:      lda rBits
+        beq !+
+        ldx #1
+        jsr getBits
+        bne bad
+        jmp !-
+!:      lda rI
+        cmp codeN
+        bne bad
+        ldx nA
+        lda nCell,x
+        bne bad
+        lda nBots
+        cmp #2
+        bne !+
+        ldx nB
+        lda nCell,x
+        bne bad
+!:      lda nGoal
+        sta wsGoal
+        lda nBots
+        sta wsBots
+        lda nA
+        jsr xyOf
+        stx wsAX
+        sty wsAY
+        lda nADir
+        sta wsADir
+        lda nB
+        jsr xyOf
+        stx wsBX
+        sty wsBY
+        lda nBDir
+        sta wsBDir
+        ldx #71
+!:      lda nCell,x
+        sta wsCell,x
+        dex
+        bpl !-
+        lda #1
+        sta wsDirty
+        lda #SFX_CARD
+        jsr sfxRun
+        jmp wsEdit
+}
+
+// X, Y = x, y (1-9, 1-8) of the inside's cell A
+xyOf: {
+        ldy #1
+!:      cmp #9
+        bcc !+
+        sbc #9
+        iny
+        bne !-
+!:      tax
+        inx
+        rts
+}
+
+// A = the next X bits of codeSym (high bit first); carry set: there were not enough (Z: A is 0)
+getBits: {
+        lda #0
+        sta t0
+!:      jsr getBit
+        rol t0
+        dex
+        bne !-
+        lda rEnd
+        cmp #1
+        lda t0
+        rts
+}
+// carry = the next bit (none left: rEnd)
+getBit: {
+        lda rBits
+        bne have
+        ldy rI
+        cpy codeN
+        bcc !+
+        lda #1
+        sta rEnd
+        clc
+        rts
+!:      lda codeSym,y
+        asl
+        asl
+        asl
+        sta rAcc
+        inc rI
+        lda #5
+        sta rBits
+have:   dec rBits
+        asl rAcc
+        rts
+}
+
+// A = the next cell (carry set: no bits left)
+getCell: {
+        ldx #1
+        jsr getBits
+        bcs out
+        beq floor
+        ldx #1
+        jsr getBits
+        bcs out
+        beq wall
+        ldx #2
+        jsr getBits
+        bcs out
+        cmp #3
+        beq more
+        tax
+        lda cellOf3,x
+        clc
+        rts
+more:   ldx #1
+        jsr getBits
+        bcs out
+        tax
+        lda cellOf5,x
+        clc
+        rts
+wall:   lda #1
+        clc
+        rts
+floor:  lda #0
+        clc
+out:    rts
+}
+cellOf3: .byte 2, 4, 8          // 1100 lift, 1101 red, 1110 blue
+cellOf5: .byte 6, 10            // 11110 red on a lift, 11111 blue on a lift
+// per cell (grid | item * 4): its bits and how many
+cellBits: .byte 0, 2, 12, 0, 13, 0, 30, 0, 14, 0, 31
+cellLen:  .byte 1, 2, 4, 1, 4, 1, 5, 1, 4, 1, 5
+// the symbols: no I, O, 0 or 1 (they look alike); keyChar: the symbol + 1 of a key
+codeAlpha: .text "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+.var alpha = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+.var keyCodes = Hashtable().put("A",10).put("B",28).put("C",20).put("D",18).put("E",14).put("F",21).put("G",26)
+.eval keyCodes.put("H",29).put("J",34).put("K",37).put("L",42).put("M",36).put("N",39).put("P",41).put("Q",62)
+.eval keyCodes.put("R",17).put("S",13).put("T",22).put("U",30).put("V",31).put("W",9).put("X",23).put("Y",25)
+.eval keyCodes.put("Z",12).put("2",59).put("3",8).put("4",11).put("5",16).put("6",19).put("7",24).put("8",27)
+.eval keyCodes.put("9",32)
+.var keyTab = List()
+.for (var i = 0; i < 64; i++) { .eval keyTab.add(0) }
+.for (var i = 0; i < 32; i++) { .eval keyTab.set(keyCodes.get(alpha.charAt(i)), i + 1) }
+keyChar: .fill 64, keyTab.get(i)
+codeSym: .fill CODEMAX, 0
+codeN:  .byte 0
+inSym:  .fill CODEMAX, 0
+inN:    .byte 0
+cAcc:   .byte 0
+cBits:  .byte 0
+cI:     .byte 0
+rI:     .byte 0
+rBits:  .byte 0
+rAcc:   .byte 0
+rEnd:   .byte 0
+nGoal:  .byte 0
+nBots:  .byte 0
+nA:     .byte 0
+nADir:  .byte 0
+nB:     .byte 0
+nBDir:  .byte 0
+nCell:  .fill 72, 0
 
 // =====================================================================
 //  the joystick in port 2 ($dc00, the keyboard's rows: it only gives a
@@ -3003,7 +3692,7 @@ cycleOp: {
         lda #0                  // a new line
         ldx t3
         bpl !+
-        lda #13
+        lda #NOPS
 !:      jsr nextOp
         jmp insLine
 line:   asl
@@ -3022,15 +3711,15 @@ line:   asl
 out:    rts
 }
 
-// A = the zone's next instruction after A in direction t3 (wraps around 1-12)
+// A = the zone's next instruction after A in direction t3 (wraps around 1 ... NOPS-1)
 nextOp: {
         sta t1
 loop:   lda t1
         clc
         adc t3
         bne !+
-        lda #12
-!:      cmp #13
+        lda #NOPS-1
+!:      cmp #NOPS
         bcc !+
         lda #1
 !:      sta t1
@@ -3054,19 +3743,21 @@ joyNow:     .byte 0             // this frame's stick (its own: what a key does 
 joyDir:     .byte 0
 joyFake:    .byte 0             // the tests' joystick
 joyFakeN:   .byte 0
-// per mode (EDIT RUN FAST STEP DONE CARD TITLE HELP ENDM WSHOP): up, down, left, right; the same with FIRE; FIRE
+// per mode (EDIT RUN FAST STEP DONE CARD TITLE HELP ENDM WSHOP CODEM): up, down, left, right; the same with FIRE;
+// FIRE
 joyMap:
         .byte K_DOWN|SHIFT, K_DOWN, J_PREV, J_NEXT, K_PLUS, K_MINUS, K_DEL, K_RIGHT, K_F1        // EDIT
         .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_F7              // RUN
         .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_F7              // FAST
         .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_F7              // STEP
-        .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_F7, J_NONE, J_DONE              // DONE
+        .byte K_TIP, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_F7, J_NONE, J_DONE               // DONE
         .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_SPACE           // CARD
         .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_SPACE           // TITLE
         .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_SPACE           // HELP
         .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_SPACE           // ENDM
         .byte K_DOWN|SHIFT, K_DOWN, K_RIGHT|SHIFT, K_RIGHT, J_NONE, J_NONE, J_NONE, J_NONE, K_F1  // WSHOP
-.errorif * - joyMap != 9 * 10, "joyMap: 9 events for each of the 10 modes"
+        .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_STOP            // CODEM
+.errorif * - joyMap != 9 * 11, "joyMap: 9 events for each of the 11 modes"
 
 // =====================================================================
 //  around the puzzles: the zone cards, the title, the help, the end
@@ -3268,6 +3959,9 @@ menuKey: {
         cmp #WSHOP
         bne !+
         jmp wsKey
+!:      cmp #CODEM
+        bne !+
+        jmp codeKey
 !:      cmp #CARD
         bne t
         cpx #K_STOP
@@ -3460,7 +4154,7 @@ row:    lda t2
         rts
 }
 
-// the zones (rows 10-14), and a block per puzzle in its medal's colour
+// the zones (rows 10-15), and a block per puzzle in its medal's colour
 drawZones: {
         lda #<zoneList
         sta tp
@@ -3478,7 +4172,7 @@ drawZones: {
         jsr addTp
         inc t1
         lda t1
-        cmp #15
+        cmp #10+NZONES
         bne !-
         lda #0                  // the medals
         sta t3                  // the puzzle
@@ -3633,7 +4327,7 @@ showHelp: {
         jmp setBand
 }
 
-// the end: the symphony; every four bars another zone lights up, then the logo
+// the end: the symphony; every 12 bars another zone lights up, then the logo
 showEnd: {
         lda #ENDM
         sta mode
@@ -3682,11 +4376,11 @@ endTick: {
         beq out
         sta endBar
         jsr endPos
-        stx t3                  // the zone of this bar (5: the finale, all of them)
+        stx t3                  // the zone of this bar (NZONES: the finale, all of them)
         lsr
         sta t0
         lda #$ff
-        cpx #5
+        cpx #NZONES
         bcs !+
         jsr times6
         adc t0
@@ -3715,10 +4409,10 @@ dim:    pha
         bne !-
         inc t1
         lda t1
-        cmp #5
+        cmp #NZONES
         bne z
         lda t3                  // the finale: the logo's colours move on every bar
-        cmp #5
+        cmp #NZONES
         bcc out
         lda endBar
         jmp logoCol
@@ -3735,14 +4429,14 @@ times6: {
         rts
 }
 
-// bar A of the end: X = its zone (5: the finale), A = the bar in that zone
+// bar A of the end: X = its zone (NZONES: the finale), A = the bar in that zone
 endPos: {
         ldx #0
 !:      cmp #END_ZONE_BARS
         bcc d
         sbc #END_ZONE_BARS
         inx
-        cpx #5
+        cpx #NZONES
         bne !-
 d:      rts
 }
@@ -3777,7 +4471,7 @@ c:      sta (cp),y
         bne b
         inc t2
         lda t2
-        cmp #5
+        cmp #NZONES
         bne z
         rts
 }
@@ -3786,7 +4480,7 @@ c:      sta (cp),y
 endNote: {
         lda sbar
         jsr endPos
-        cpx #5
+        cpx #NZONES
         bcs out
         stx lvZone              // robotNote: this zone's chords
         sta t1                  // the bar in the zone
@@ -4073,7 +4767,7 @@ wsUnpack: {
         sta wsRec+11
         lda wsBDir
         sta wsRec+12
-        lda #4                  // the heart's look, music and instructions: all of them
+        lda #NZONES-1           // the last zone's look, music and instructions: all of them
         sta wsRec+13
         ldx wsGoal              // the task
         lda wsTaskLo-1,x
@@ -4085,16 +4779,13 @@ wsUnpack: {
         sta wsRec+LV_TASK,y
         dey
         bpl !-
-        ldx #0                  // walls everywhere, nothing on them
-!:      lda #1
-        sta wsRec+LV_GRID,x
-        lda #0
-        sta wsRec+LV_ITEMS,x
-        inx
-        cpx #160
-        bne !-
+        ldx #11*10-1            // walls everywhere (cells of 11 x 10)
+        lda #1
+!:      sta wsRec+LV_CELLS,x
+        dex
+        bpl !-
         ldy #0                  // the inside
-        lda #17                 // cell (1, 1)
+        lda #12                 // cell (1, 1)
         sta t0
         lda #8
         sta t1
@@ -4102,19 +4793,14 @@ ly:     ldx t0
         lda #9
         sta t2
 lx:     lda wsCell,y
-        and #3
-        sta wsRec+LV_GRID,x
-        lda wsCell,y
-        lsr
-        lsr
-        sta wsRec+LV_ITEMS,x
+        sta wsRec+LV_CELLS,x
         inx
         iny
         dec t2
         bne lx
         lda t0
         clc
-        adc #16
+        adc #11
         sta t0
         dec t1
         bne ly
@@ -4123,7 +4809,10 @@ lx:     lda wsCell,y
 
 // the keys while building (X = the key, key = with SHIFT)
 wsKey: {
-        cpx #K_STOP
+        cpx #K_C
+        bne !+
+        jmp codeOpen
+!:      cpx #K_STOP
         bne !+
         lda wsDirty             // the room changed: save it on the way out
         sta saveReq
@@ -4394,7 +5083,7 @@ wsDirty: .byte 0
 wsRec:  .fill LV_NAME, 0
         .text WS_NAME
         .fill 24 - WS_NAME.size(), 32
-        .fill LVREC - LV_TASK, 0
+        .fill WSREC - LV_TASK, 0
 .errorif LV_TASK != LV_NAME + 24, "the workshop's record: the name is 24 characters"
 wsTaskLo: .byte <wsTask1, <wsTask2, <wsTask3
 wsTaskHi: .byte >wsTask1, >wsTask2, >wsTask3
@@ -4508,6 +5197,7 @@ barPal: .byte 0,0,0,0,0,0,11,12,15,1,15,12,11,0,0,0      // loading bay: grey
         .byte 0,0,0,0,0,0,6,14,3,1,3,14,6,0,0,0           // sensor hall: light blue
         .byte 0,0,0,0,0,0,11,5,13,1,13,5,11,0,0,0         // counting room: green
         .byte 0,0,0,0,0,0,2,4,10,1,10,4,2,0,0,0           // the heart: purple
+        .byte 0,0,0,0,0,0,9,2,8,7,8,2,9,0,0,0             // the control room: red and amber
         .byte 6,14,3,13,7,10,8,2,9,2,8,10,7,13,3,14       // the title: every colour
 liftFrames: LiftFrames()
 

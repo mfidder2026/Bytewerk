@@ -1,0 +1,31 @@
+# Bytewerk puzzle: a piece that walks to the wall, called three times
+zone: 6
+name: TO THE WALL
+task: THE CRATE TO THE LIFT IN THE CORNER
+name nl: TOT DE MUUR
+task nl: BRENG HET KRAT NAAR DE LIFT IN DE HOEK
+hint: A PIECE THAT WALKS TO THE WALL: IF SEE WALL, BACK; ELSE MOVE AND ASK AGAIN
+hint 2: CALL IT, TURN, CALL IT AGAIN: THREE TIMES, AND THE LIFT IS ON YOUR LEFT
+hint nl: EEN STUK DAT TOT DE MUUR LOOPT: ALS ZIE MUUR, TERUG; ANDERS STAP EN VRAAG OPNIEUW
+hint 2 nl: DOE HET, DRAAI, DOE HET WEER: DRIE KEER, EN DE LIFT STAAT LINKS VAN JE
+goal: red
+map:
+#########
+#>r.....#
+#######.#
+#.......#
+#L#######
+#########
+solution:
+GRAB
+CALL 9
+TURN R
+CALL 9
+TURN R
+CALL 9
+TURN L
+DROP
+IF SEE WALL
+BACK
+MOVE
+JUMP 9

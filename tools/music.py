@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""music.py - the music of the game (five zones, the title, the end) and the robot's notes, out to src/gen/music.asm for the
+"""music.py - the music of the game (six zones, the title, the end) and the robot's notes, out to src/gen/music.asm for the
 player of the intro (intro/src/player.asm; the pattern format, the instruments and the helpers are in
 intro/tools/music.py).
 
@@ -27,19 +27,21 @@ ZONE_CHORDS = [
     [("E5", "m"), ("C5", "M"), ("G4", "M"), ("D5", "M")],       # 3 sensor hall
     [("C5", "m"), ("G#4", "M"), ("A#4", "M"), ("G4", "M")],     # 4 counting room
     [("B4", "m"), ("G4", "M"), ("D5", "M"), ("A4", "M")],       # 5 heart of the machine
+    [("F#4", "m"), ("D5", "M"), ("A4", "M"), ("E5", "M")],      # 6 the control room
 ]
 # per zone: the calm bass, the groove (kick and bass in one voice) - a bar each, R the root, O an octave up
 CALM = ["ibassL l4 R O R O", "ibassL l2 R r O r l4 R l2 O O", "ibassL l6 R l2 O l4 R O",
-        "ibassL l3 R R l2 O l4 R O", "ibassL l2 R O R O l4 R l2 O R"]
+        "ibassL l3 R R l2 O l4 R O", "ibassL l2 R O R O l4 R l2 O R", "ibassL l4 R l2 O R l4 O l2 R O"]
 GROOVE = ["ikick l2 E4 ibass l2 R O O ikick l2 E4 ibass l2 R O O",
           "ikick l2 E4 ibass l1 R R l2 O ikick l2 E4 ibass l2 R O ikick l2 E4 ibass l2 O",
           "ikick l2 E4 ibass l2 R isnare l2 C6 ibass l2 O ikick l2 E4 ibass l2 R isnare l2 C6 ibass l2 O",
           "ikick l3 E4 ibass l3 R l2 O ikick l2 E4 ibass l2 R O l2 R",
-          "ikick l2 E4 ibass l1 R O O R isnare l2 C6 ibass l2 O ikick l2 E4 ibass l1 R O isnare l2 C6"]
+          "ikick l2 E4 ibass l1 R O O R isnare l2 C6 ibass l2 O ikick l2 E4 ibass l1 R O isnare l2 C6",
+          "ikick l2 E4 ibass l2 R R O ikick l2 E4 ibass l2 O isnare l2 C6 ibass l2 R"]
 DRIVE = ("ikick l2 E4 ibass l1 R O isnare l2 C6 ibass l1 R O ikick l2 E4 ibass l1 O R isnare l2 C6 "
          "ibass l1 O R")
 STAB = ["l2 N r N N l1 N N l2 r N r", "l2 N N r N l2 r N l1 N N l2 N", "l4 N l2 r N l4 N l2 N N",
-        "l1 N N l2 r N r l1 N N l2 N r N", "l2 N r N r N N l1 N N l2 N"]
+        "l1 N N l2 r N r l1 N N l2 N r N", "l2 N r N r N N l1 N N l2 N", "l2 N N r N l1 N N l2 N r N"]
 
 
 def shift(note, octaves):
@@ -64,7 +66,8 @@ def stabs(z):
 
 
 P = {"rest": "l16 r", "free": "F l16 r"}
-for z in range(5):
+NZ = len(ZONE_CHORDS)
+for z in range(NZ):
     roots = bass_roots(z)
     P["calm%d" % z] = im.per_chord(CALM[z], roots)
     P["groove%d" % z] = im.per_chord(GROOVE[z], roots)
@@ -79,7 +82,7 @@ for name, text in P.items():
         assert im.rows(text) == 64, (name, im.rows(text))
 
 SECTIONS = []
-for z in range(5):
+for z in range(NZ):
     # bars, voice 1, voice 2, voice 3 (each section loops)
     SECTIONS += [
         (4, ["calm%d" % z], ["rest"] * 4, ["free"] * 4),
@@ -93,11 +96,11 @@ SEC_END = len(SECTIONS)
 # solutions, 2 bars for each puzzle (src/bytewerk.asm, endNote); then the title's tune over the drive
 END_ZONE_BARS = 12
 v1, v2, v3 = [], [], []
-for z in range(5):
+for z in range(NZ):
     v1 += ["calm%d" % z, "groove%d" % z, "drive%d" % z]
     v2 += ["rest"] * 4 + ["arps%d" % z, "stabs%d" % z]
     v3 += ["free"] * 12
-SECTIONS.append((5 * END_ZONE_BARS + 8, v1 + ["drive0"] * 2, v2 + ["stabs0"] * 2, v3 + ["titleA", "titleB"]))
+SECTIONS.append((NZ * END_ZONE_BARS + 8, v1 + ["drive0"] * 2, v2 + ["stabs0"] * 2, v3 + ["titleA", "titleB"]))
 
 # the robot's sounds (src/bytewerk.asm, SND_...): interval from the chord's root (T = + the third), instrument,
 # gate frames
