@@ -73,8 +73,10 @@ def symbols():
 
 
 class C64:
-    def __init__(self, mon, sym):
+    def __init__(self, mon, sym, demo=False):
         self.mon, self.sym = mon, sym
+        if not demo:                             # no demo on the title (src/bytewerk.asm, NODEMO): RAM the game
+            self.mon.run(["> cffe 5a a5"])        # does not load, so it can be written before the game runs
 
     def read(self, name, n, off=0):
         a = self.sym[name] + off

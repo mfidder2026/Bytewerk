@@ -61,6 +61,8 @@ puzzle adds its melody to the zone's music.
 | 8 | Livelier screens: raster bars in the zone's colours, moving tiles | copper bars in the side borders and rising lifts on PAL and NTSC (done; the bitmaps were left out, see below) |
 | 9 | The workshop: build a room of your own in the game, program it, keep it on disk | a room built with keys runs as the Python VM says (done: tools/wstest.py; `BYTEWERK.SAV` keeps it) |
 | 10 | A graphics pass: every screen looked at again | multicolour tiles with shading per zone, a bevelled logo, medal lamps, a title scene, the game's own font (done: tools/gallery.py shows every screen) |
+| 11 | A demo on the title: the robot plays by itself | after 25 seconds without a key two puzzles run with their solutions, and nothing is kept (done: tools/demotest.py) |
+| 12 | Sound effects | the fanfares, a failed run, the editor's keys, the cards and the help pages each have a sound (done) |
 
 ### What changed on the way
 
@@ -81,6 +83,8 @@ puzzle adds its melody to the zone's music.
 - Step 10 put the whole screen in multicolour character mode instead of one colour per tile: the tiles get
   shadows and highlights, and text keeps colours 0-7. The robots stay tiles rather than sprites: the sprites
   are busy in the borders.
+- Step 11 shows only solved puzzles in the demo (or the first three, which teach the keys): a reference
+  solution would give a puzzle away.
 
 ## Risks
 

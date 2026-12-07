@@ -307,6 +307,7 @@ main:   lda frame
         bcs !+
         jsr handleKey
 !:      jsr runLogic
+        jsr demoTick
         jsr statTick
         lda mode
         cmp #ENDM
@@ -954,7 +955,12 @@ setMode: {
         sta mode
         lda #1
         sta runT
-        jsr modeIdx             // the band's text: from its start when it changes
+        lda demo                // the demo: its own text
+        beq !+
+        ldx #<bandDemo
+        ldy #>bandDemo
+        jmp set
+!:      jsr modeIdx             // the band's text: from its start when it changes
         cmp #0
         bne !+
         lda lvZone              // editing: the zone's own text
@@ -966,16 +972,16 @@ setMode: {
         clc
         adc #11
 !:      tax
+        lda bandHi,x
+        tay
         lda bandLo,x
-        cmp msgP
+        tax
+set:    cpx msgP
         bne !+
-        lda bandHi,x
-        cmp msgP+1
+        cpy msgP+1
         beq same
-!:      lda bandLo,x
-        sta msgP
-        lda bandHi,x
-        sta msgP+1
+!:      stx msgP
+        sty msgP+1
         lda #0
         sta msgI
 same:   jsr drawProg
@@ -996,7 +1002,13 @@ modeIdx: {
 // a key: A = code (+ SHIFT)
 handleKey: {
         sta key
-        and #$7f
+        ldx #0                  // a key: the demo waits again
+        stx demoT
+        stx demoT+1
+        ldx demo                // during the demo: back to the title
+        beq !+
+        jmp demoStop
+!:      and #$7f
         tax
         lda mode
         cmp #CARD
@@ -1091,11 +1103,14 @@ up:     jmp curUp
         clc
         adc keyOp,x
         tay
-        lda zoneOps,y
-        beq out
         lda keyOp,x
         beq out
+        lda zoneOps,y
+        beq err
+        lda keyOp,x
         jmp insLine
+err:    lda #SFX_ERR
+        jmp sfxRun
 }
 
 // =====================================================================
@@ -1243,9 +1258,108 @@ f:      inx
         rts
 }
 
+// =====================================================================
+//  the demo: after DEMOWAIT frames on the title, the robot plays puzzles
+//  with their reference solutions (only solved ones, or the first three:
+//  it gives nothing away); a key goes back to the title
+// =====================================================================
+.const DEMOWAIT = 1250          // frames on the title (PAL 25 s, NTSC 21 s)
+.const DEMOHOLD = 300           // frames after a solution: the fanfare and the melody
+.const DEMORUNS = 2             // puzzles each time
+.const NODEMO = $cffe           // outside the program: the test tools write it before it loads
+
+demoTick: {
+        lda demo
+        bne on
+        lda mode
+        cmp #TITLE
+        bne reset
+        lda noSave              // (the tests: never)
+        bne reset
+        lda NODEMO              // (nor when the test tools wrote $5a, $a5 there: tools/vmtest.py)
+        cmp #$5a
+        bne !+
+        lda NODEMO+1
+        cmp #$a5
+        beq reset
+!:      inc demoT
+        bne !+
+        inc demoT+1
+!:      lda demoT+1
+        cmp #>DEMOWAIT
+        bcc out
+        bne go
+        lda demoT
+        cmp #<DEMOWAIT
+        bcc out
+go:     lda #DEMORUNS
+        sta demoN
+        jmp demoNext
+reset:  lda #0
+        sta demoT
+        sta demoT+1
+out:    rts
+on:     lda mode
+        cmp #DONE
+        bne out
+        inc demoW
+        bne !+
+        inc demoW+1
+!:      lda demoW
+        cmp #<DEMOHOLD
+        bne out
+        lda demoW+1
+        cmp #>DEMOHOLD
+        bne out
+        dec demoN
+        bne demoNext
+        jmp demoStop
+}
+
+// the next puzzle of demoList that may be shown, run with its reference solution
+demoNext: {
+        lda #0
+        sta demoW
+        sta demoW+1
+!:      ldx demoI
+        ldy demoList,x
+        inx
+        cpx #NDEMO
+        bcc !+
+        ldx #0
+!:      stx demoI
+        cpy #3
+        bcc ok
+        lda medal,y
+        beq !--
+ok:     lda #1
+        sta demo
+        tya
+        jsr setLevel
+        jsr loadSol
+        lda #RUN
+        jsr setMode
+        jmp drawAll
+}
+
+demoStop: {
+        lda #0
+        sta demo
+        sta demoT
+        sta demoT+1
+        jmp showTitle
+}
+
+demoList:   .byte 1, 7, 12, 18, 26, 9, 28, 2, 0, 20
+.label NDEMO = * - demoList
+
 // back to the program: the room as at the start
 toEdit: {
-        jsr resetRoom
+        lda mode                // from a run: a sound
+        beq !+
+        lda #SFX_STOP
+        jsr sfxRun
+!:      jsr resetRoom
         lda #EDIT
         jsr setMode
         jmp drawRoom
@@ -1322,9 +1436,12 @@ doStep: {
 !:      lda rstatus
         beq out
         cmp #SOLVED
-        bne !+
+        bne f
         jsr wonLevel
-!:      lda #DONE
+        jmp d
+f:      lda #SFX_FAIL
+        jsr sfxRun
+d:      lda #DONE
         jmp setMode
 out:    rts
 }
@@ -1347,7 +1464,9 @@ wonLevel: {
         bcc ok
         beq ok
 miss:   dec lastMedal
-ok:     ldx lvl                 // the best one is kept (and saved), with its melody
+ok:     lda demo                // (the demo: nothing is kept)
+        bne keep
+        ldx lvl                 // the best one is kept (and saved), with its melody
         cpx #NLEVELS            // (the workshop's room: no medal)
         bcs keep
         lda lastMedal
@@ -1369,8 +1488,12 @@ same:   txa                     // as good as the best: its melody only if there
         tay
         beq new
 keep:   jsr music
-        lda #SFX_SOLVED
-        jsr sfxRun
+        lda #SFX_SOLVED         // gold has its own fanfare
+        ldx lastMedal
+        cpx #3
+        bne !+
+        lda #SFX_GOLD
+!:      jsr sfxRun
         lda #LAYERWAIT
         sta layerW
         lda #0
@@ -1519,7 +1642,7 @@ insLine: {
         sta op
         lda progN
         cmp #16
-        bcs out
+        bcs full
         lda cursor
         cmp progN
         bcc !+
@@ -1550,7 +1673,8 @@ ins:    ldx t0
         jsr robotNote
         jsr calcN
         jmp editDraw
-out:    rts
+full:   lda #SFX_ERR
+        jmp sfxRun
 }
 
 // delete the line at the cursor (on the empty line after the program: the line above it)
@@ -1581,7 +1705,9 @@ z:      lda #0
         bcc !+
         lda progN
         sta cursor
-!:      jmp editDraw
+!:      lda #SFX_DEL
+        jsr sfxRun
+        jmp editDraw
 out:    rts
 }
 
@@ -1615,6 +1741,8 @@ argUp: {
         bne st
 wrap:   lda argMin,y
 st:     sta prog+1,x
+        lda #SFX_TICK
+        jsr sfxRun
         jmp editDraw
 out:    rts
 }
@@ -1630,6 +1758,8 @@ argDown: {
         jmp st
 wrap:   lda amax
 st:     sta prog+1,x
+        lda #SFX_TICK
+        jsr sfxRun
         jmp editDraw
 out:    rts
 }
@@ -1781,6 +1911,7 @@ testHook: {
         rts
 !:      ldx #0
         stx testCmd
+        stx demo
         ldx #1
         stx noSave
         cmp #1
@@ -2662,6 +2793,11 @@ wsBDir:     .byte 0
 wsCell:     .fill 72, (i == 3*9+4) ? 4 : (i == 3*9+7) ? 2 : 0
 .label saveEnd = *
 .errorif NLEVELS != 30, "txtPuzzle says OF 30"
+demo:       .byte 0             // the demo runs
+demoT:      .word 0             // frames on the title without a key
+demoW:      .word 0             // frames since the demo's puzzle was done
+demoN:      .byte 0             // the demo's puzzles still to come
+demoI:      .byte 0             // the next one in demoList
 lastMedal:  .byte 0             // the medal of the last solution: 1 bronze, 2 silver, 3 gold
 saveReq:    .byte 0             // a better medal: save before the next puzzle
 noSave:     .byte 0             // the tests: never save
@@ -2782,6 +2918,8 @@ bandGold:   .text "SOLVED!  GOLD!  THE MACHINE HUMS  -  N THE NEXT PUZZLE  F7 BA
 bandFailed: .text "THE PROGRAM ENDED BUT THE TASK IS NOT DONE  -  F7 BACK TO THE PROGRAM  -  "
             .byte 0
 bandLong:   .text "TOO MANY STEPS: DOES THE ROBOT RUN IN A CIRCLE?  -  F7 BACK TO THE PROGRAM  -  "
+            .byte 0
+bandDemo:   .text "DEMO  -  A PROGRAM PLAYS THE MACHINE  -  PRESS ANY KEY  -  "
             .byte 0
 bandLo:     .byte 0, <bandRun, <bandRun, <bandStep, <bandSolved, <bandFailed, <bandLong
             .byte <bandEdit0, <bandEdit1, <bandEdit2, <bandEdit3, <bandEdit4
@@ -3062,6 +3200,8 @@ f:      txa
 
 // the zone's card: its wall all around, its name, what is new there
 showCard: {
+        lda #SFX_CARD
+        jsr sfxRun
         lda lvZone
         sta cardZone
         lda #CARD
@@ -3316,6 +3456,9 @@ showTitle: {
 // help page A
 showHelp: {
         sta helpPg
+        lda #SFX_PAGE
+        jsr sfxRun
+        lda helpPg
         lda #HELP
         sta mode
         jsr clearScr

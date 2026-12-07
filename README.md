@@ -8,7 +8,7 @@ robot runs plays a note, so your program is also music. Written in 6502 assembly
 The intro, a short story without words told in seven scenes (English and Dutch), has its own
 folder: [intro/](intro/README.md).
 
-## Status: the whole game (steps 3-10)
+## Status: the whole game (steps 3-12)
 
 Thirty puzzles in five zones, one or two robots, medals, progress saved on disk, a title, help pages, an
 end, and a workshop where you build rooms of your own. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
@@ -47,6 +47,9 @@ end, and a workshop where you build rooms of your own. `build/bytewerk.d64` hold
   last puzzle the end: the machine's symphony. Every zone plays 12 bars on its own chords (calm, groove,
   drive) while the robot plays your own solutions, 2 bars each, in the zone's chords, and the puzzle's block
   lights up white (an unsolved puzzle rests); then the title's tune. The zones light up one by one. `RUN/STOP` goes back to the title. Texts: [tools/texts.py](tools/texts.py).
+- **The demo:** 25 seconds on the title without a key (21 on NTSC), and the robot plays two puzzles with their
+  reference solutions, the band saying `DEMO`, then the title comes back. It only shows puzzles you have
+  solved, or the first three, so it gives nothing away; it keeps no medal and saves nothing. Any key stops it.
 - **The workshop** (`F5` on the title): a room of 11 x 10 cells with walls all around, its inside
   built with keys. `CRSR` moves the blinking cell (with SHIFT back), `W` wall, `L` lift (a crate stays on
   it), `R` / `B` a red or blue crate, `SPACE` floor, `1` / `2` robot A or B (again: it turns right; a wall,
@@ -112,6 +115,10 @@ end, and a workshop where you build rooms of your own. `build/bytewerk.d64` hold
   up, GRAB the third, DROP the octave, an IF a high or low tick, a MOVE into a wall a low bump). So a loop
   becomes a riff, and a typed instruction plays its note. A solved puzzle plays a fanfare, then the
   program's melody (its first 32 steps) loops with the music, from the start of a bar.
+- **Sound effects** (step 12, `SFX` in [tools/music.py](tools/music.py), on voice 3 between the robot's
+  notes): a fanfare for a solution and a longer one with a trill for gold, three falling steps when a run fails,
+  a tick for `+` / `-`, a falling fifth for `DEL`, a low buzz for an instruction of a later zone or a full
+  program, a falling octave for `F7`, a whoosh of noise for a zone's card and a swish for a help page.
 - **Tests:** `tools/vmtest.py` runs every puzzle's solution, fixed and random programs (two robots in
   zone 5) on the C64 in VICE and compares the result with the Python VM, crate by crate; it also types
   every solution with the keyboard queue (and the keys the zone does not have), runs it, and checks the
@@ -120,7 +127,9 @@ end, and a workshop where you build rooms of your own. `build/bytewerk.d64` hold
   VICE: it saves twice, lists the disk, starts again and checks the medals, the melodies and what is open;
   then it loads a save of version 1.0. `tools/wstest.py` builds a room in the workshop with the keys,
   compares its bytes with what the keys should give, tests it, checks the puzzle's room against the one
-  Python builds, types and runs a program and compares the end with the Python VM.
+  Python builds, types and runs a program and compares the end with the Python VM. `tools/demotest.py`
+  waits on the title: the demo must start, solve two puzzles, keep nothing and stop on a key. The other tests
+  switch the demo off (they write `$5a $a5` to `$cffe`, outside the program, before it runs).
 
 ## Step 0, the border test (src/bordertest.asm)
 
@@ -175,6 +184,7 @@ python tools/build.py                                   # tiles, font, levels, m
 python tools/vmtest.py                                  # C64 and Python VM agree (VICE); --ntsc
 python tools/savetest.py                                # saving and loading on the .d64 (VICE, 1541); --ntsc
 python tools/wstest.py                                  # the workshop: build, test and run a room (VICE); --ntsc
+python tools/demotest.py                                # the demo on the title (VICE); --ntsc
 python tools/gallery.py                                 # a screenshot of every screen, build/shot/gallery_pal.png; --ntsc
 python tools/solve.py levels/z1_03_turn_around.txt     # the shortest straight program of a puzzle
 python tools/levels.py --show                           # every puzzle's solution step by step

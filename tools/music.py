@@ -128,10 +128,33 @@ def fhi(name):
     return int(round(f * 16777216 / 985248)) >> 8
 
 
-# sound effects on voice 3: AD, SR, then per frame (control, frequency high byte)
+# sound effects on voice 3: AD, SR, then per frame (control, frequency high byte); control $11 triangle, $21 saw,
+# $41 pulse (50 %), $81 noise; the gate bit off releases the note
+def tones(wave, notes, frames):
+    return [(wave, fhi(n)) for n in notes for _ in range(frames)]
+
+
 SFX = {
-    "solved": (0x09, 0xa0, [(0x41, fhi(n)) for n in ("A4", "C5", "E5", "A5", "C6", "E6") for _ in range(4)]
+    # a solution (bronze, silver): a rising A minor chord
+    "solved": (0x09, 0xa0, tones(0x41, ("A4", "C5", "E5", "A5", "C6", "E6"), 4)
                + [(0x41, fhi("A6"))] * 16 + [(0x40, fhi("A6"))] * 2),
+    # gold: the same chord quicker, then a trill on the top
+    "gold": (0x09, 0xa0, tones(0x41, ("A4", "C5", "E5", "A5", "C6", "E6"), 3)
+             + tones(0x41, ("A6", "E6") * 6, 2) + [(0x41, fhi("A6"))] * 12 + [(0x40, fhi("A6"))] * 2),
+    # the program ended but the task is not done (or too many steps): three falling steps, the last one long
+    "fail": (0x0a, 0x90, tones(0x41, ("E4", "D#4", "D4"), 8) + [(0x41, fhi("C#4"))] * 24 + [(0x40, fhi("C#4"))] * 2),
+    # a value changed (+, -): a tick
+    "tick": (0x00, 0x90, tones(0x11, ("C6",), 2) + [(0x10, fhi("C6"))]),
+    # a line deleted: down a fifth
+    "del": (0x00, 0x90, tones(0x11, ("G5", "C5"), 2) + [(0x10, fhi("C5"))]),
+    # a key that does nothing here (an instruction of a later zone, a full program): a low buzz
+    "err": (0x00, 0xa0, tones(0x21, ("C3",), 6) + [(0x20, fhi("C3"))]),
+    # back to the program (F7): down an octave
+    "stop": (0x00, 0x90, tones(0x11, ("C6", "G5", "C5"), 2) + [(0x10, fhi("C5"))]),
+    # a zone's card: a rising whoosh of noise
+    "card": (0x0a, 0x00, [(0x81, h) for h in range(0x08, 0x48, 4)] + [(0x80, 0x48)] * 2),
+    # a help page: a short swish
+    "page": (0x08, 0x00, [(0x81, h) for h in (0x50, 0x40, 0x30, 0x20)] + [(0x80, 0x20)]),
 }
 
 
