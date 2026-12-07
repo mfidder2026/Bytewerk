@@ -24,7 +24,8 @@ import vmtest  # noqa: E402
 from vshot import WATCHDOG, c64run, detached, free_port, kill_tree  # noqa: E402
 
 ROOT = vmtest.ROOT
-D64 = os.path.join(ROOT, "build", "bytewerk.d64")
+D64 = os.path.join(vmtest.BUILD, "bytewerk.d64")
+TITLE_KEYS = {"en": "F1 PLAY", "nl": "F1 SPELEN"}[vmtest.LANG]     # on the title, row 18
 K_N, K_F1, K_F3, K_F5, K_SPACE, K_STOP, K_G, K_W = 39, 4, 5, 6, 60, 63, 26, 9
 TITLE, CARD, EDIT, WSHOP = 6, 5, 0, 9
 
@@ -43,7 +44,7 @@ def run_vice(d64, ntsc):
     # the game runs once it shows its title (mode TITLE, the keys on row 18)
     end = time.time() + 120
     while time.time() < end:
-        if c64.read("mode", 1) == [TITLE] and screen_has(c64, "F1 PLAY"):
+        if c64.read("mode", 1) == [TITLE] and screen_has(c64, TITLE_KEYS):
             return vice, c64
         time.sleep(1)
     kill_tree(vice.pid)
@@ -81,6 +82,7 @@ def solve_and_save(c64, n):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ntsc", action="store_true")
+    ap.add_argument("--nl", action="store_true", help="the Dutch build")
     a = ap.parse_args()
     d64 = os.path.join(ROOT, "build", "savetest.d64")
     shutil.copy(D64, d64)

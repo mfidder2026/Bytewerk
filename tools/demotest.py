@@ -16,7 +16,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vmtest import C64, Mon, PRG, ROOT, WATCHDOG, c64run, detached, free_port, kill_tree, symbols  # noqa: E402
+from vmtest import LSUF, C64, Mon, PRG, ROOT, WATCHDOG, c64run, detached, free_port, kill_tree, symbols  # noqa: E402
 
 K_SPACE = 60
 EDIT, RUN, DONE, TITLE = 0, 1, 4, 6
@@ -26,8 +26,9 @@ SOLVED = 1
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ntsc", action="store_true")
+    ap.add_argument("--nl", action="store_true", help="the Dutch build")
     a = ap.parse_args()
-    tag = "ntsc" if a.ntsc else "pal"
+    tag = ("ntsc" if a.ntsc else "pal") + LSUF
     shots = os.path.join(ROOT, "build", "shot")
     os.makedirs(shots, exist_ok=True)
     port = free_port()

@@ -2,6 +2,8 @@
 zone: 3
 name: ONLY THE RED ONES
 task: PUT THE RED CRATES ON THE LIFTS
+name nl: ALLEEN DE RODE
+task nl: ZET DE RODE KRATTEN OP DE LIFTEN
 goal: red
 map:
 ########

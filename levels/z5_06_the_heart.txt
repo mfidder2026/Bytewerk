@@ -2,6 +2,8 @@
 zone: 5
 name: THE HEART
 task: RED UP, BLUE DOWN: EVERY CRATE ON A LIFT
+name nl: HET HART
+task nl: ROOD OMHOOG, BLAUW OMLAAG, OP DE LIFTEN
 goal: crate
 map:
 #########

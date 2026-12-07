@@ -2,6 +2,8 @@
 zone: 3
 name: SKIP THE BLUE
 task: RED CRATES DOWN, LEAVE THE BLUE ONES
+name nl: SLA BLAUW OVER
+task nl: RODE KRATTEN OMLAAG, BLAUWE BLIJVEN
 goal: red
 map:
 #########

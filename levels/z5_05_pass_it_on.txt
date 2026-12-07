@@ -2,6 +2,8 @@
 zone: 5
 name: PASS IT ON
 task: BOTH CRATES THROUGH THE WINDOW
+name nl: GEEF HET DOOR
+task nl: BEIDE KRATTEN DOOR HET RAAM
 goal: crate
 map:
 #######

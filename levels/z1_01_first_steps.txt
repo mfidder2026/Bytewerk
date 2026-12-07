@@ -2,6 +2,8 @@
 zone: 1
 name: FIRST STEPS
 task: PUT THE RED CRATE ON THE LIFT
+name nl: DE EERSTE STAPPEN
+task nl: ZET HET RODE KRAT OP DE LIFT
 goal: red
 map:
 #########

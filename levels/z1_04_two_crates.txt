@@ -2,6 +2,8 @@
 zone: 1
 name: TWO OF A KIND
 task: PUT BOTH CRATES ON A LIFT
+name nl: TWEE GELIJKE
+task nl: ZET BEIDE KRATTEN OP EEN LIFT
 goal: crate
 map:
 ######

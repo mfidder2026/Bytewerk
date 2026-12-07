@@ -2,6 +2,8 @@
 zone: 3
 name: HANDS FULL
 task: EVERY CRATE ON A LIFT BELOW THE HALL
+name nl: HANDEN VOL
+task nl: ELK KRAT OP EEN LIFT ONDER DE HAL
 goal: crate
 map:
 ###########

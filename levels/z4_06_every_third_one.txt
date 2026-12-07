@@ -2,6 +2,8 @@
 zone: 4
 name: EVERY THIRD ONE
 task: THE SENSORS ARE OFF: EVERY THIRD IS RED
+name nl: ELKE DERDE
+task nl: SENSOREN UIT: ELKE DERDE IS ROOD
 goal: red
 map:
 ##########

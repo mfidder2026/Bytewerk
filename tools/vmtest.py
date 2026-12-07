@@ -25,12 +25,17 @@ import vm  # noqa: E402
 from vshot import WATCHDOG, c64run, detached, free_port, kill_tree, Monitor  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PRG = os.path.join(ROOT, "build", "bytewerk.prg")
-VS = os.path.join(ROOT, "build", "bytewerk.vs")
+import lang  # noqa: E402
+# the language: --nl on any test's command line takes the Dutch build (build/nl/) and its keys (tools/lang.py)
+LANG = "nl" if "--nl" in sys.argv else "en"
+os.environ["BW_LANG"] = LANG
+LSUF = "" if LANG == "en" else "_" + LANG           # for screenshot names
+BUILD = lang.build_dir(LANG)
+PRG = os.path.join(BUILD, "bytewerk.prg")
+VS = os.path.join(BUILD, "bytewerk.vs")
 
 # key codes (src/bytewerk.asm): CIA row * 8 + column
-KEYS = {"MOVE": 36, "TURN L": 42, "TURN R": 17, "GRAB": 26, "DROP": 18, "IF SEE": 13, "IF HOLD": 29, "JUMP": 34,
-        "ADD": 10, "SUB": 30, "IF ZERO": 12, "WAIT": 9}
+KEYS = lang.KEYS[LANG]
 K_DEL, K_RIGHT, K_DOWN, K_F3, K_PLUS, K_MINUS, SHIFT = 0, 2, 7, 5, 40, 43, 0x80
 K_N = 39
 DEF_ARG = {6: 2, 7: 2, 8: 0, 9: 1, 10: 1}
@@ -270,6 +275,7 @@ def main():
     ap.add_argument("--random", type=int, default=25)
     ap.add_argument("--seed", type=int, default=64)
     ap.add_argument("--ntsc", action="store_true")
+    ap.add_argument("--nl", action="store_true", help="the Dutch build")
     ap.add_argument("--shots", action="store_true")
     ap.add_argument("--verbose", action="store_true", help="print every program before it runs")
     a = ap.parse_args()

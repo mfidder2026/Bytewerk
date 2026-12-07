@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """build.py - build Bytewerk: tiles, levels, music, syntax check, Kick Assembler -> build/bytewerk.prg (+ .vs, .d64)
 
-    python tools/build.py
+    python tools/build.py                               # both languages: build/ (English) and build/nl/ (Dutch)
+    python tools/build.py --lang nl                     # one of them (tools/lang.py)
     python tools/build.py --out build/t :PAD=19        # everything else goes to Kick Assembler
     python tools/build.py --check-only | --no-check
     python tools/build.py --src bordertest              # step 0: src/bordertest.asm -> build/bordertest.prg
@@ -49,9 +50,23 @@ def find_java():
 
 def main():
     args = sys.argv[1:]
+    if "--lang" in args:
+        i = args.index("--lang")
+        langs = [args[i + 1]]
+        del args[i:i + 2]
+    else:
+        langs = ["en", "nl"] if "--src" not in args and "--out" not in args else ["en"]
+    for lang in langs:
+        build(args, lang)
+
+
+def build(args, lang):
+    os.environ["BW_LANG"] = lang
+    args = list(args)
+    print("[build] language:", lang, flush=True)
     check_only = "--check-only" in args
     no_check = "--no-check" in args
-    out = os.path.join(ROOT, "build")
+    out = os.path.join(ROOT, "build") if lang == "en" else os.path.join(ROOT, "build", lang)
     if "--out" in args:
         i = args.index("--out")
         out = os.path.abspath(args[i + 1])
@@ -90,7 +105,8 @@ def main():
         sys.exit("[build] FOUT: KickAss.jar niet gevonden (zet KICKASS_JAR=/pad/naar/KickAss.jar)")
     os.makedirs(out, exist_ok=True)
     prg = os.path.join(out, name + ".prg")
-    r = subprocess.run([java, "-jar", jar, "-vicesymbols", "-showmem", "-o", prg, src] + extra,
+    defs = ["-define", lang.upper()] if lang != "en" else []
+    r = subprocess.run([java, "-jar", jar, "-vicesymbols", "-showmem", "-o", prg] + defs + [src] + extra,
                        capture_output=True, text=True, errors="replace")
     log = r.stdout + r.stderr
     open(os.path.join(out, "kickass.log"), "w", encoding="utf-8").write(log)
@@ -102,7 +118,7 @@ def main():
     if r.returncode != 0:
         sys.exit("[build] FOUT: Kick Assembler faalde (zie hierboven, of %s)" % os.path.join(out, "kickass.log"))
     print("[build] ->", prg, flush=True)
-    if name == "bytewerk" and out == os.path.join(ROOT, "build"):
+    if name == "bytewerk" and "--out" not in sys.argv:
         make_d64(prg)
 
 

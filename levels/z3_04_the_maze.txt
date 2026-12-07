@@ -2,6 +2,8 @@
 zone: 3
 name: THE MAZE
 task: FIND THE WAY TO THE LIFT
+name nl: HET DOOLHOF
+task nl: ZOEK DE WEG NAAR DE LIFT
 goal: red
 map:
 #########

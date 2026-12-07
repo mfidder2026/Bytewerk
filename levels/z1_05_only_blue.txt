@@ -2,6 +2,8 @@
 zone: 1
 name: IN THE WAY
 task: ONLY THE BLUE CRATE GOES ON THE LIFT
+name nl: IN DE WEG
+task nl: ALLEEN HET BLAUWE KRAT GAAT OP DE LIFT
 goal: blue
 map:
 #######

@@ -2,6 +2,8 @@
 zone: 5
 name: TWO PAIRS OF HANDS
 task: TWO ROBOTS: EVERY CRATE ON A LIFT
+name nl: TWEE PAAR HANDEN
+task nl: TWEE ROBOTS: ELK KRAT OP EEN LIFT
 goal: crate
 map:
 #########

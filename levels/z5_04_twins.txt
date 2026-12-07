@@ -2,6 +2,8 @@
 zone: 5
 name: TWIN ROBOTS
 task: TWO ROOMS, TWO ROBOTS, ONE IDEA
+name nl: TWEELINGROBOTS
+task nl: TWEE KAMERS, TWEE ROBOTS, EEN IDEE
 goal: crate
 map:
 ######

@@ -4,7 +4,7 @@
     python tools/gallery.py          # PAL:  build/shot/gal_*_pal.png and build/shot/gallery_pal.png
     python tools/gallery.py --ntsc
 
-The title, the four help pages, every zone's card and a puzzle of it (its reference solution typed in), a robot
+The title, the five help pages, every zone's card and a puzzle of it (its reference solution typed in), a robot
 on its way, a solved puzzle, two robots, the workshop and the end. For looking at the graphics; it checks nothing.
 """
 import argparse
@@ -16,7 +16,7 @@ import time
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vmtest import C64, Mon, PRG, ROOT, WATCHDOG, c64run, detached, free_port, kill_tree, symbols  # noqa: E402
+from vmtest import LSUF, C64, Mon, PRG, ROOT, WATCHDOG, c64run, detached, free_port, kill_tree, symbols  # noqa: E402
 
 K_F1, K_F3, K_F5, K_N, K_SPACE, K_STOP = 4, 5, 6, 39, 60, 63
 TITLE, EDIT, DONE, CARD, HELP, ENDM, WSHOP = 6, 0, 4, 5, 7, 8, 9
@@ -25,8 +25,9 @@ TITLE, EDIT, DONE, CARD, HELP, ENDM, WSHOP = 6, 0, 4, 5, 7, 8, 9
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ntsc", action="store_true")
+    ap.add_argument("--nl", action="store_true", help="the Dutch build")
     a = ap.parse_args()
-    tag = "ntsc" if a.ntsc else "pal"
+    tag = ("ntsc" if a.ntsc else "pal") + LSUF
     shots = os.path.join(ROOT, "build", "shot")
     os.makedirs(shots, exist_ok=True)
     port = free_port()
@@ -54,7 +55,7 @@ def main():
         shot("title", 1.5)
         c.keys([K_F3])
         assert c.wait("mode", HELP)
-        for p in range(4):
+        for p in range(5):                           # the help pages (NHELP)
             shot("help%d" % (p + 1))
             c.keys([K_SPACE])
         assert c.wait("mode", TITLE)

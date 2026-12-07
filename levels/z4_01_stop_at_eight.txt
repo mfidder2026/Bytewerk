@@ -2,6 +2,8 @@
 zone: 4
 name: STOP AT EIGHT
 task: COUNT EIGHT STEPS, THEN TURN TO THE LIFT
+name nl: STOP BIJ ACHT
+task nl: TEL ACHT STAPPEN, DRAAI DAN NAAR DE LIFT
 goal: red
 map:
 ###########

@@ -8,10 +8,11 @@ robot runs plays a note, so your program is also music. Written in 6502 assembly
 The intro, a short story without words told in seven scenes (English and Dutch), has its own
 folder: [intro/](intro/README.md).
 
-## Status: the whole game (steps 3-12)
+## Status: the whole game (steps 3-14)
 
 Thirty puzzles in five zones, one or two robots, medals, progress saved on disk, a title, help pages, an
-end, and a workshop where you build rooms of your own. `build/bytewerk.d64` holds the game: `LOAD"*",8,1` and `RUN`.
+end, and a workshop where you build rooms of your own; in English and in Dutch, with the keyboard or a joystick.
+`build/bytewerk.d64` holds the game (`build/nl/bytewerk.d64` the Dutch one): `LOAD"*",8,1` and `RUN`.
 
 | The title | A zone's card | Two robots (zone 5) |
 |---|---|---|
@@ -43,7 +44,7 @@ end, and a workshop where you build rooms of your own. `build/bytewerk.d64` hold
   workshop's first room.
 - **The screens:** the title (the logo in bevelled chrome blocks, the zones with a lamp per puzzle in its medal's
   colour, and a robot that carries crates to a lift in time with the music; `F1` play from the first unsolved
-  puzzle, `F3` four help pages, `F5` the workshop), a card per zone, and after the
+  puzzle, `F3` five help pages, `F5` the workshop), a card per zone, and after the
   last puzzle the end: the machine's symphony. Every zone plays 12 bars on its own chords (calm, groove,
   drive) while the robot plays your own solutions, 2 bars each, in the zone's chords, and the puzzle's block
   lights up white (an unsolved puzzle rests); then the title's tune. The zones light up one by one. `RUN/STOP` goes back to the title. Texts: [tools/texts.py](tools/texts.py).
@@ -100,6 +101,24 @@ end, and a workshop where you build rooms of your own. `build/bytewerk.d64` hold
   `+` / `-` change the argument, `DEL` deletes a line, CRSR down / up moves the cursor,
   SHIFT + CLR HOME clears the program, CRSR RIGHT the other robot's program. `F1` run, `F3` fast, `F5` one
   step, `F7` stop, `N` / `P` the next or previous puzzle, `RUN/STOP` the title.
+- **The joystick** (port 2, step 14) does what the keys do: in the editor up and down move the cursor, right
+  and left change the line's instruction to the zone's next one or the one before (on the empty line after the
+  program they add a new one), FIRE with up / down changes the argument, FIRE with left deletes the line, FIRE
+  with right switches robots, and FIRE alone runs the program (while it runs: stops it). Solved, FIRE goes on to
+  the next puzzle (FIRE with left back to the program); on the title, the cards and the help FIRE goes on; in
+  the workshop the stick moves the cell and FIRE tests the room. A move becomes a key code (`joyMap`, per mode)
+  in the same queue as the keyboard's. A fifth help page explains it.
+- **Dutch** (step 13): `tools/build.py` builds the game twice, in English (`build/`) and in Dutch
+  (`build/nl/`, Kick Assembler with `-define NL`). Every text of the game is in
+  [src/lang_en.asm](src/lang_en.asm) or [src/lang_nl.asm](src/lang_nl.asm) (with the same widths), the screens
+  in [tools/texts.py](tools/texts.py), a puzzle's Dutch name and task in its file (`name nl:`, `task nl:`). The
+  instructions have Dutch names and keys too: `S` STAP, `L` LINKS, `R` RECHTS, `G` GRIJP, `Z` ZET, `I` ALS ZIE,
+  `H` ALS HEB, `A` GA NAAR, `U` PLUS, `M` MIN, `0` ALS NUL, `W` WACHT; the steps are TIKKEN there (STAP is MOVE).
+  Both read and write the same `BYTEWERK.SAV`.
+
+  | De titel | Het doolhof |
+  |---|---|
+  | ![de titel](docs/title_nl.png) | ![het doolhof](docs/maze_nl.png) |
 - **The VM** ([tools/vm.py](tools/vm.py) describes it): robots with a direction, a crate in their hands
   and a register `a`; 12 instructions, `IF` skips the next line when it is false. A puzzle is solved
   when every crate of the goal's kind stands on a lift and no robot holds one; it fails when the
@@ -130,6 +149,9 @@ end, and a workshop where you build rooms of your own. `build/bytewerk.d64` hold
   Python builds, types and runs a program and compares the end with the Python VM. `tools/demotest.py`
   waits on the title: the demo must start, solve two puzzles, keep nothing and stop on a key. The other tests
   switch the demo off (they write `$5a $a5` to `$cffe`, outside the program, before it runs).
+  `tools/joytest.py` plays with the stick alone (the game's test joystick `joyFake`, since VICE's monitor cannot
+  move one): from the title to a solved puzzle, arguments, deleting, stopping a run, the workshop's cell. Every
+  test takes `--nl` for the Dutch build (its keys: [tools/lang.py](tools/lang.py)).
 
 ## Step 0, the border test (src/bordertest.asm)
 
@@ -180,11 +202,13 @@ Kick Assembler, Java, VICE and the skills as for Duke64 (`../Duke64/AGENTS.md`, 
 variables `JAVA_EXE`, `KICKASS_JAR`, `CHECKER`, `VICE`, `C1541`, `C64RUN_DIR`, `PYTHONUTF8=1`).
 
 ```
-python tools/build.py                                   # tiles, font, levels, music, texts: build/bytewerk.prg and .d64
+python tools/build.py                                   # tiles, font, levels, music, texts: build/ and build/nl/ (.prg, .d64)
+python tools/build.py --lang nl                         # only the Dutch one
 python tools/vmtest.py                                  # C64 and Python VM agree (VICE); --ntsc
 python tools/savetest.py                                # saving and loading on the .d64 (VICE, 1541); --ntsc
 python tools/wstest.py                                  # the workshop: build, test and run a room (VICE); --ntsc
 python tools/demotest.py                                # the demo on the title (VICE); --ntsc
+python tools/joytest.py                                 # the joystick (VICE); --ntsc; every test: --nl for Dutch
 python tools/gallery.py                                 # a screenshot of every screen, build/shot/gallery_pal.png; --ntsc
 python tools/solve.py levels/z1_03_turn_around.txt     # the shortest straight program of a puzzle
 python tools/levels.py --show                           # every puzzle's solution step by step

@@ -8,6 +8,8 @@ A puzzle file (levels/zZ_NN_name.txt, in play order):
     zone: 1                           (1-5: which instructions the editor offers, see ZONES)
     name: FIRST STEPS                 (at most 19 characters: the top border)
     task: PUT THE RED CRATE ON THE LIFT   (at most 40: the top line of the screen)
+    name nl: DE EERSTE STAPPEN        (the same in Dutch: the build with BW_LANG=nl, tools/lang.py)
+    task nl: ZET HET RODE KRAT OP DE LIFT
     goal: red | blue | crate          (which crates must end on a lift)
     map:                              (at most 11 x 10, walls all around)
     #  wall   .  floor   L  lift   r / b  a red / blue crate (R / B on a lift)
@@ -22,6 +24,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vm  # noqa: E402
+import lang  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "src", "gen", "levels.asm")
@@ -34,6 +37,11 @@ ZONES = [
     ("COUNTING ROOM", {1, 2, 3, 4, 5, 8, 9, 10, 11}),          # the sensors are off here: count
     ("THE MACHINE'S HEART", {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}),
 ]
+ZONE_NL = ["DE LAADRUIMTE", "DE DRAAIMOTOR", "DE SENSORHAL", "DE TELKAMER", "HART VAN DE MACHINE"]
+
+
+def zone_name(z):
+    return ZONE_NL[z] if lang.current() == "nl" else ZONES[z][0]
 HEAD = 14                                   # w h x y dir goal parL parS(2) robots bx by bdir zone
 REC = HEAD + 24 + 40 + 160 + 160 + 32 + 32  # the size of a puzzle's record
 
@@ -61,8 +69,13 @@ def load(path, strict=True):
         else:
             lv[key] = val.strip()
             section = None
-    name, task = lv["name"].upper(), lv["task"].upper()
-    assert len(name) <= 19 and len(task) <= 40, (path, name, task)   # 19: what the top border shows
+    for k in ("name", "task", "name nl", "task nl"):
+        assert not strict or k in lv, (path, "no " + k)
+    nl = lang.current() == "nl"
+    name, task = lv.get("name nl" if nl else "name", "").upper(), lv.get("task nl" if nl else "task", "").upper()
+    for t, n in ((lv.get("name", ""), 19), (lv.get("task", ""), 40), (lv.get("name nl", ""), 19),
+                 (lv.get("task nl", ""), 40)):
+        assert len(t) <= n, (path, t)                                  # 19: what the top border shows
     zone = int(lv["zone"])
     assert 1 <= zone <= len(ZONES), path
     h, w = len(mp), max(len(r) for r in mp)
@@ -157,7 +170,8 @@ def main():
     o.append("lvlLo: .byte " + ", ".join("<lvl%d" % n for n in range(len(levels))))
     o.append("lvlHi: .byte " + ", ".join(">lvl%d" % n for n in range(len(levels))))
     o.append("lvlZone: .byte " + ", ".join(str(lv["zone"] - 1) for lv in levels))
-    for z, (name, ops) in enumerate(ZONES):
+    for z in range(len(ZONES)):
+        name = zone_name(z)
         assert len(name) <= 19, name                  # the top border
         o.append("zoneName%d: .text %s" % (z, pad(name, 24)))
     o.append("zoneNameLo: .byte " + ", ".join("<zoneName%d" % z for z in range(len(ZONES))))

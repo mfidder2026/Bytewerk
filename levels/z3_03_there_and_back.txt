@@ -2,6 +2,8 @@
 zone: 3
 name: THERE AND BACK
 task: FETCH THE CRATE, BRING IT TO THE LIFT
+name nl: HEEN EN WEER
+task nl: HAAL HET KRAT, BRENG HET NAAR DE LIFT
 goal: red
 map:
 ###########

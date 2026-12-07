@@ -2,6 +2,8 @@
 zone: 1
 name: TURN AROUND
 task: THE CRATE IS BEHIND YOU
+name nl: DRAAI JE OM
+task nl: HET KRAT STAAT ACHTER JE
 goal: red
 map:
 #######

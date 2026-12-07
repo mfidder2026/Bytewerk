@@ -2,6 +2,8 @@
 zone: 2
 name: UP THE STAIRS
 task: CARRY THE CRATE UP TO THE LIFT
+name nl: DE TRAP OP
+task nl: DRAAG HET KRAT DE TRAP OP NAAR DE LIFT
 goal: red
 map:
 ########

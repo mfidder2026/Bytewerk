@@ -2,6 +2,8 @@
 zone: 4
 name: THEN THE BLUE ONE
 task: FOUR CRATES DOWN, THE BLUE ONE RIGHT
+name nl: DAN HET BLAUWE
+task nl: VIER KRATTEN OMLAAG, BLAUW NAAR RECHTS
 goal: crate
 map:
 ########

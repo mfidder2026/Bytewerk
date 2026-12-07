@@ -2,6 +2,8 @@
 zone: 3
 name: AROUND THE ROOM
 task: FOLLOW THE HALL TO THE LIFT
+name nl: DE KAMER ROND
+task nl: VOLG DE GANG NAAR DE LIFT
 goal: red
 map:
 #########

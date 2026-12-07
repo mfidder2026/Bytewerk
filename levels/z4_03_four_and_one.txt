@@ -2,6 +2,8 @@
 zone: 4
 name: FOUR AND ONE
 task: FOUR RED CRATES, THEN THE BLUE ONE
+name nl: VIER EN EEN
+task nl: VIER RODE KRATTEN, DAN HET BLAUWE
 goal: crate
 map:
 #####

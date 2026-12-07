@@ -2,6 +2,8 @@
 zone: 5
 name: THE CROSSING
 task: TWO ROBOTS, ONE CROSSING: TAKE TURNS
+name nl: DE KRUISING
+task nl: TWEE ROBOTS, EEN KRUISING: OM DE BEURT
 goal: crate
 map:
 #########

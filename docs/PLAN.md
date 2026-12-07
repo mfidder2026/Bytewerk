@@ -63,6 +63,8 @@ puzzle adds its melody to the zone's music.
 | 10 | A graphics pass: every screen looked at again | multicolour tiles with shading per zone, a bevelled logo, medal lamps, a title scene, the game's own font (done: tools/gallery.py shows every screen) |
 | 11 | A demo on the title: the robot plays by itself | after 25 seconds without a key two puzzles run with their solutions, and nothing is kept (done: tools/demotest.py) |
 | 12 | Sound effects | the fanfares, a failed run, the editor's keys, the cards and the help pages each have a sound (done) |
+| 13 | A Dutch version | every text, the puzzles and the instructions in Dutch, built next to the English one (done: every test passes on both) |
+| 14 | The joystick | the game plays with a stick in port 2 alone, the editor included (done: tools/joytest.py) |
 
 ### What changed on the way
 
@@ -83,6 +85,10 @@ puzzle adds its melody to the zone's music.
 - Step 10 put the whole screen in multicolour character mode instead of one colour per tile: the tiles get
   shadows and highlights, and text keeps colours 0-7. The robots stay tiles rather than sprites: the sprites
   are busy in the borders.
+- Step 13 also gave the instructions Dutch names and keys (a Dutch player types `S` for STAP), and the steps
+  became TIKKEN, so that STAP stays the instruction. The texts moved out of the code into a file per language.
+- Step 14 turns the stick into key codes, so the game has one way in; only changing a line's instruction is new
+  (the keyboard types a new line instead).
 - Step 11 shows only solved puzzles in the demo (or the first three, which teach the keys): a reference
   solution would give a puzzle away.
 

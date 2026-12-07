@@ -2,6 +2,8 @@
 zone: 1
 name: THE LONG WAY
 task: BRING THE CRATE TO THE OTHER END
+name nl: DE LANGE WEG
+task nl: BRENG HET KRAT NAAR HET ANDERE EIND
 goal: red
 map:
 ########

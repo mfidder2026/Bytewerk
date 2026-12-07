@@ -2,6 +2,8 @@
 zone: 2
 name: FOUR IN A ROW
 task: PUT ALL THE CRATES ON THE LIFTS
+name nl: VIER OP EEN RIJ
+task nl: ZET ALLE KRATTEN OP DE LIFTEN
 goal: crate
 map:
 #######

@@ -2,6 +2,8 @@
 zone: 4
 name: BY NUMBERS
 task: EIGHT STEPS EAST, THEN DOWN TO THE LIFT
+name nl: OP NUMMER
+task nl: 8 STAPPEN OOST, DAN OMLAAG NAAR DE LIFT
 goal: red
 map:
 ###########

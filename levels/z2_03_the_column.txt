@@ -2,6 +2,8 @@
 zone: 2
 name: THE COLUMN
 task: PUT EVERY CRATE ON A LIFT
+name nl: DE ZUIL
+task nl: ZET ELK KRAT OP EEN LIFT
 goal: crate
 map:
 #####

@@ -2,6 +2,8 @@
 zone: 2
 name: THE CONVEYOR
 task: CARRY THE CRATE DOWN THE LONG HALL
+name nl: DE LOPENDE BAND
+task nl: DRAAG HET KRAT DOOR DE LANGE HAL
 goal: red
 map:
 ###########

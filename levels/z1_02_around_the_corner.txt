@@ -2,6 +2,8 @@
 zone: 1
 name: AROUND THE CORNER
 task: BRING THE CRATE AROUND THE CORNER
+name nl: OM DE HOEK
+task nl: BRENG HET KRAT OM DE HOEK
 goal: red
 map:
 ########

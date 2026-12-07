@@ -2,6 +2,8 @@
 zone: 2
 name: MIND THE GAP
 task: EVERY CRATE DOWN TO A LIFT
+name nl: PAS OP DE KLOOF
+task nl: ELK KRAT NAAR BENEDEN, OP EEN LIFT
 goal: crate
 map:
 #########

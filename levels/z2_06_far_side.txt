@@ -2,6 +2,8 @@
 zone: 2
 name: THE FAR SIDE
 task: CARRY EVERY CRATE ACROSS THE HALL
+name nl: DE OVERKANT
+task nl: DRAAG ELK KRAT DE HAL OVER
 goal: crate
 map:
 #######

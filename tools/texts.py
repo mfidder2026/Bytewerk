@@ -3,12 +3,14 @@
 Writes src/gen/texts.asm (screen codes, every line padded to its width, so the code can print them blindly).
 
     python tools/texts.py
+    BW_LANG=nl python tools/texts.py      # the Dutch texts (tools/lang.py)
 """
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import levels  # noqa: E402
+import lang  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "src", "gen", "texts.asm")
@@ -137,12 +139,159 @@ HELP = [
      "EVERY INSTRUCTION. N OR P IN IT: BACK",
      "TO BUILDING. THE ROOM IS SAVED WITH",
      "YOUR MEDALS. IT HAS NO PAR, NO MEDAL."],
+    ["THE JOYSTICK (PORT 2)",
+     "",
+     "UP, DOWN      THE CURSOR",
+     "RIGHT, LEFT   THE LINE'S INSTRUCTION:",
+     "              THE NEXT ONE OR THE ONE",
+     "              BEFORE (ON THE EMPTY",
+     "              LINE: A NEW ONE)",
+     "FIRE + UP     THE ARGUMENT UP",
+     "FIRE + DOWN   THE ARGUMENT DOWN",
+     "FIRE + LEFT   DELETE THE LINE",
+     "FIRE + RIGHT  THE OTHER ROBOT",
+     "FIRE          RUN; WHILE IT RUNS:",
+     "              STOP",
+     "SOLVED: FIRE THE NEXT PUZZLE,",
+     "FIRE + LEFT BACK TO THE PROGRAM.",
+     "TITLE, CARDS, HELP: FIRE GOES ON.",
+     "WORKSHOP: THE STICK MOVES THE CELL,",
+     "FIRE TESTS THE ROOM."],
 ]
 HELPW, HELPH = 38, 18
 
 # the end: lines under the zones
 END = ["THE MACHINE IS ALIVE.", "", "EVERY ZONE RUNS ON YOUR PROGRAMS.", "THANK YOU, PROGRAMMER."]
 ENDW = 38
+
+# the same in Dutch (the instructions have Dutch names and keys there: src/lang_nl.asm)
+CARDS_NL = [
+    ["DE ROBOT DOET WAT ZIJN PROGRAMMA",
+     "ZEGT, DE ENE REGEL NA DE ANDERE.",
+     "",
+     "S STAP  L LINKS  R RECHTS",
+     "G GRIJP  Z ZET",
+     "ZET DE KRATTEN OP DE LIFTEN."],
+    ["NIEUW: A GA NAAR GAAT VERDER OP",
+     "EEN ANDERE REGEL. GA TERUG, EN DE",
+     "ROBOT DOET HETZELFDE NOG EENS.",
+     "",
+     "+ EN - KIEZEN DE REGEL.",
+     "ZESTIEN REGELS IS HIER NIET VEEL."],
+    ["NIEUW: I ALS ZIE - WAT IS ERVOOR?",
+     "NIEUW: H ALS HEB - WAT IS IN HAND?",
+     "",
+     "IS HET NIET WAAR, DAN SLAAT DE",
+     "ROBOT DE VOLGENDE REGEL OVER.",
+     "+ EN - KIEZEN WAT JE VRAAGT."],
+    ["DE SENSOREN ZIJN UIT IN DEZE ZAAL.",
+     "DE ROBOT MOET TELLEN.",
+     "",
+     "NIEUW: U PLUS EN M MIN VERANDEREN",
+     "ZIJN TELLER. NIEUW: 0 ALS NUL - 0?",
+     "NEE: HIJ SLAAT DE VOLGENDE OVER."],
+    ["TWEE ROBOTS, ELK EEN PROGRAMMA.",
+     "OM DE BEURT: ELK EEN REGEL.",
+     "CRSR RECHTS WISSELT VAN PROGRAMMA.",
+     "",
+     "NIEUW: W WACHT - DE ANDER EERST.",
+     "ALS ZIE ROBOT: DE ANDER ERVOOR?"],
+]
+HELP_NL = [
+    ["ZO SPEEL JE",
+     "",
+     "ELKE PUZZEL IS EEN ZAAL MET KRATTEN",
+     "EN LIFTEN. DE OPDRACHT BOVENAAN ZEGT",
+     "WELKE KRATTEN OP EEN LIFT MOETEN.",
+     "",
+     "JE STUURT DE ROBOT NIET: JE SCHRIJFT",
+     "ZIJN PROGRAMMA, HOOGSTENS 16 REGELS,",
+     "RECHTS. DAN VOERT DE ROBOT HET UIT,",
+     "REGEL VOOR REGEL, EN ELKE REGEL IS",
+     "EEN NOOT IN DE MUZIEK VAN DE MACHINE.",
+     "",
+     "F1 START     F3 SNEL",
+     "F5 EEN STAP  F7 STOP, WEER BEWERKEN",
+     "",
+     "N P   DE VOLGENDE OF VORIGE PUZZEL",
+     "RUN/STOP  TERUG NAAR DE TITEL",
+     ""],
+    ["EEN PROGRAMMA SCHRIJVEN",
+     "",
+     "EEN LETTER ZET ZIJN INSTRUCTIE BIJ DE",
+     "CURSOR (DE REGELS ERONDER SCHUIVEN):",
+     "",
+     "S STAP      L LINKS      R RECHTS",
+     "G GRIJP     Z ZET        A GA NAAR",
+     "I ALS ZIE   H ALS HEB    W WACHT",
+     "U PLUS      M MIN        0 ALS NUL",
+     "",
+     "+ EN -        HET ARGUMENT",
+     "CRSR OP/NEER  DE CURSOR",
+     "DEL           WIS DE REGEL",
+     "SHIFT CLR     EEN NIEUW PROGRAMMA",
+     "CRSR RECHTS   DE ANDERE ROBOT",
+     "",
+     "DE ZONES GEVEN DE INSTRUCTIES",
+     "EEN VOOR EEN VRIJ."],
+    ["MEDAILLES",
+     "",
+     "OPGELOST: BRONS.",
+     "BINNEN PAR REGELS OF TIKKEN: ZILVER.",
+     "ALLEBEI: GOUD.",
+     "",
+     "DE PAR STAAT RECHTS, NAAST NU.",
+     "EEN TIK IS EEN UITGEVOERDE REGEL.",
+     "REGELS TELT BEIDE PROGRAMMA'S ALS",
+     "TWEE ROBOTS SAMENWERKEN.",
+     "",
+     "EEN PUZZEL GAAT OPEN ALS DE VORIGE",
+     "OPGELOST IS - JE MAG ER EEN OVERSLAAN.",
+     "",
+     "DE BESTE MEDAILLES STAAN OP DE DISK",
+     "ALS BYTEWERK.SAV ZODRA JE NAAR EEN",
+     "ANDERE PUZZEL GAAT.",
+     ""],
+    ["DE WERKPLAATS",
+     "",
+     "F5 OP DE TITEL: BOUW JE EIGEN ZAAL,",
+     "SCHRIJF DAN ZIJN PROGRAMMA.",
+     "",
+     "CRSR          HET VAK (SHIFT: TERUG)",
+     "W MUUR        L LIFT",
+     "R ROOD KRAT   B BLAUW KRAT",
+     "SPATIE        VLOER",
+     "1 ROBOT A     2 ROBOT B",
+     "              (NOG EENS: HIJ DRAAIT)",
+     "G             WELKE KRATTEN OP EEN",
+     "              LIFT MOETEN",
+     "",
+     "F1 MAAKT ER EEN PUZZEL VAN MET ALLE",
+     "INSTRUCTIES. N OF P ERIN: TERUG NAAR",
+     "HET BOUWEN. DE ZAAL WORDT BEWAARD MET",
+     "JE MEDAILLES. GEEN PAR, GEEN MEDAILLE."],
+    ["DE JOYSTICK (POORT 2)",
+     "",
+     "OP, NEER      DE CURSOR",
+     "RECHTS, LINKS DE INSTRUCTIE VAN DE",
+     "              REGEL: DE VOLGENDE OF",
+     "              DE VORIGE (OP DE LEGE",
+     "              REGEL: EEN NIEUWE)",
+     "VUUR + OP     HET ARGUMENT OMHOOG",
+     "VUUR + NEER   HET ARGUMENT OMLAAG",
+     "VUUR + LINKS  WIS DE REGEL",
+     "VUUR + RECHTS DE ANDERE ROBOT",
+     "VUUR          START; TIJDENS HET",
+     "              LOPEN: STOP",
+     "OPGELOST: VUUR DE VOLGENDE PUZZEL,",
+     "VUUR + LINKS TERUG NAAR HET PROGRAMMA.",
+     "TITEL, KAART, UITLEG: VUUR GAAT DOOR.",
+     "WERKPLAATS: DE STICK BEWEEGT HET VAK,",
+     "VUUR TEST DE ZAAL."],
+]
+END_NL = ["DE MACHINE LEEFT.", "", "ELKE ZONE DRAAIT OP JOUW PROGRAMMA'S.", "DANK JE WEL, PROGRAMMEUR."]
+if lang.current() == "nl":
+    CARDS, HELP, END = CARDS_NL, HELP_NL, END_NL
 
 
 def code(ch):
@@ -208,11 +357,11 @@ def main():
     o.append("helpLo: .byte " + ", ".join("<help%d" % n for n in range(len(HELP))))
     o.append("helpHi: .byte " + ", ".join(">help%d" % n for n in range(len(HELP))))
     # the zones as a list (the title, the end): "1  LOADING BAY", 24 characters each
-    emit(o, "zoneList", [b for z, (name, _) in enumerate(levels.ZONES) for b in line("%d  %s" % (z + 1, name), 24)])
+    emit(o, "zoneList", [b for z, (name, _) in enumerate(levels.ZONES) for b in line("%d  %s" % (z + 1, levels.zone_name(z)), 24)])
     emit(o, "endText", [b for t in END for b in line(t, ENDW, centre=True)])
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, "w").write("\n".join(o) + "\n")
-    print("texts: the logo, %d zone cards, %d help pages, the end" % (len(CARDS), len(HELP)))
+    print("texts (%s): the logo, %d zone cards, %d help pages, the end" % (lang.current(), len(CARDS), len(HELP)))
 
 
 if __name__ == "__main__":

@@ -303,6 +303,7 @@ main:   lda frame
         bne !+
         jsr rotate
 !:      jsr keyScan
+        jsr joyTick
         jsr getKey
         bcs !+
         jsr handleKey
@@ -1238,7 +1239,6 @@ fnName:     .text "BYTEWERK.SAV"
 scrCmd:     .text "S0:BYTEWERK.SAV"
 .label scrLen = * - scrCmd
 .encoding "screencode_upper"
-txtSaving:  .text "SAVING ...      "
 
 // carry set: puzzle A is open (solved, or at most one after the first unsolved one); A stays
 isOpen: {
@@ -1959,8 +1959,8 @@ drawAll: {
         bpl !-
         Print(PROGROW-1, PROGCOL+1, txtProg, 16, C_HEAD)
         Print(19, 24, txtHead, 16, C_DIM)
-        Print(20, 24, txtLines, 5, C_HEAD)
-        Print(21, 24, txtSteps, 5, C_HEAD)
+        Print(20, 24, txtLines, 6, C_HEAD)
+        Print(21, 24, txtSteps, 6, C_HEAD)
         Print(24, 0, txtHelp, 40, C_DIM)
         Print(18, 24, txtPuzzle, 16, C_HEAD)
         Print(22, 24, txtBest, 5, C_HEAD)
@@ -2168,7 +2168,7 @@ drawProg: {
         lda edBot
         clc
         adc #1                  // A or B
-!:      sta SCREEN + (PROGROW-1)*40 + PROGCOL+1+8
+!:      sta SCREEN + (PROGROW-1)*40 + PROGCOL+1+PROGLET
         lda mode                // the marker: the cursor, or the line that runs next
         bne !+
         lda cursor
@@ -2816,29 +2816,18 @@ opH:        .byte 0, >opMove, >opTurnL, >opTurnR, >opGrab, >opDrop, >opIfSee, >o
             .byte >opJump, >opAdd, >opSub, >opIfZero, >opWait
 
 // the instructions: name, its length, the kind of argument (1 thing, 2 line, 3 number), the first argument
-opNames:    .text "MOVE   TURN L TURN R GRAB   DROP   IF SEE IF HOLDJUMP   ADD    SUB    IF ZEROWAIT   "
+#if NL
+    #import "lang_nl.asm"
+#else
+    #import "lang_en.asm"
+#endif
 opOff:      .fill 13, i == 0 ? 0 : (i-1)*7
-opLen:      .byte 0, 4, 6, 6, 4, 4, 6, 7, 4, 3, 3, 7, 4
 argKind:    .byte 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 3, 0, 0
 defArg:     .byte 0, 0, 0, 0, 0, 0, 2, 2, 0, 1, 1, 0, 0
 argMin:     .byte 0, 0, 0, 1
 argMax:     .byte 0, 6, 15, 9
-thingNames: .text "EMPTYWALL CRATERED  BLUE LIFT ROBOT"
 
 // the keys: an instruction per letter, and which keys repeat
-.var km = Hashtable()
-.eval km.put(36, 1)             // M MOVE
-.eval km.put(42, 2)             // L TURN L
-.eval km.put(17, 3)             // R TURN R
-.eval km.put(26, 4)             // G GRAB
-.eval km.put(18, 5)             // D DROP
-.eval km.put(13, 6)             // S IF SEE
-.eval km.put(29, 7)             // H IF HOLD
-.eval km.put(34, 8)             // J JUMP
-.eval km.put(10, 9)             // A ADD
-.eval km.put(30, 10)            // U SUB
-.eval km.put(12, 11)            // Z IF ZERO
-.eval km.put(9, 12)             // W WAIT
 keyOp:      .fill 64, km.containsKey(i) ? km.get(i) : 0
 rptKey:     .fill 64, (i == K_DEL || i == K_DOWN || i == K_PLUS || i == K_MINUS) ? 1 : 0
 rowSel:     .fill 8, 255 - (1 << i)
@@ -2863,64 +2852,13 @@ chOffH:     .fill 24, >(floor(i/3)*64 + mod(i, 3) + 6*3)
 r3:         .fill 8, i*3
 topSprCol:  .byte 1, 15, 12, 11, 11, 12, 15, 1
 
-txtProg:    .text "PROGRAM         "
-txtHead:    .text "      NOW  PAR  "
-txtLines:   .text "LINES"
-txtSteps:   .text "STEPS"
-txtPuzzle:  .text "PUZZLE     OF 30"
-txtBest:    .text "BEST "
-medalText:  .text "  -   BRONZESILVER GOLD "
 medalCol:   .byte 11, 8, 15, 7      // the sprites' (the status strip)
 medalTxtCol: .byte 6, 2, 1, 7       // the text's (0-7)
 medalLamp:  .byte C_LAMPE, C_LAMPO, C_LAMPS, C_LAMPO   // the title's lamps: none, bronze, silver, gold
 medalLampCol: .byte 8+1, 8+2, 8+1, 8+7
 r6:         .byte 0, 6, 12, 18
-txtHelp:    .text "F1 RUN F3 FAST F5 STEP F7 STOP N P LEVEL"
-modeText:   .text "EDIT            "
-            .text "RUNNING         "
-            .text "RUNNING FAST    "
-            .text "STEP BY STEP    "
-            .text "SOLVED!         "
-            .text "NOT SOLVED      "
-            .text "TOO MANY STEPS  "
 modeCol:    .byte 1, 5, 5, 5, 7, 2, 2
 
-// the band's texts per mode (modeIdx)
-bandEdit0:  .text "TYPE A PROGRAM:  M MOVE  L TURN LEFT  R TURN RIGHT  G GRAB  D DROP  -  "
-            .text "DEL DELETE  CRSR UP AND DOWN THE LINE  SHIFT CLR A NEW PROGRAM  -  F1 RUN  -  "
-            .byte 0
-bandEdit1:  .text "NEW: J JUMP GOES ON AT ANOTHER LINE, + AND - CHOOSE IT  -  A LOOP DOES THE SAME WORK AGAIN  -  "
-            .text "M MOVE  L TURN LEFT  R TURN RIGHT  G GRAB  D DROP  DEL DELETE  -  "
-            .byte 0
-bandEdit2:  .text "NEW: S IF SEE AND H IF HOLD: WHEN NOT TRUE, THE NEXT LINE IS SKIPPED  -  + AND - CHOOSE WHAT  -  "
-            .text "M MOVE  L R TURN  G GRAB  D DROP  J JUMP  -  "
-            .byte 0
-bandEdit3:  .text "THE SENSORS ARE OFF IN THIS ROOM: COUNT!  A ADD  U SUB  Z IF ZERO SKIPS THE NEXT LINE "
-            .text "WHEN THE COUNT IS NOT 0  -  M MOVE  L R TURN  G GRAB  D DROP  J JUMP  -  "
-            .byte 0
-bandEdit4:  .text "TWO ROBOTS, TWO PROGRAMS: CRSR RIGHT SWITCHES BETWEEN THEM  -  THEY TAKE TURNS, ONE LINE EACH  -  "
-            .text "W WAIT DOES NOTHING  -  EVERY INSTRUCTION WORKS HERE  -  "
-            .byte 0
-bandRun:    .text "THE ROBOT RUNS YOUR PROGRAM  -  F5 STEP  F7 STOP  -  "
-            .byte 0
-bandStep:   .text "F5 THE NEXT STEP  -  F1 RUN  F3 FAST  F7 STOP  -  "
-            .byte 0
-bandSolved: .text "SOLVED!  THE MACHINE HUMS  -  N THE NEXT PUZZLE  F7 BACK TO THE PROGRAM  -  "
-            .byte 0
-bandBronze: .text "SOLVED!  A BRONZE MEDAL  -  AT MOST PAR LINES AND PAR STEPS GIVES GOLD  -  "
-            .text "N THE NEXT PUZZLE  F7 BACK TO THE PROGRAM  -  "
-            .byte 0
-bandSilver: .text "SOLVED!  A SILVER MEDAL  -  ONE PAR MORE AND IT IS GOLD  -  "
-            .text "N THE NEXT PUZZLE  F7 BACK TO THE PROGRAM  -  "
-            .byte 0
-bandGold:   .text "SOLVED!  GOLD!  THE MACHINE HUMS  -  N THE NEXT PUZZLE  F7 BACK TO THE PROGRAM  -  "
-            .byte 0
-bandFailed: .text "THE PROGRAM ENDED BUT THE TASK IS NOT DONE  -  F7 BACK TO THE PROGRAM  -  "
-            .byte 0
-bandLong:   .text "TOO MANY STEPS: DOES THE ROBOT RUN IN A CIRCLE?  -  F7 BACK TO THE PROGRAM  -  "
-            .byte 0
-bandDemo:   .text "DEMO  -  A PROGRAM PLAYS THE MACHINE  -  PRESS ANY KEY  -  "
-            .byte 0
 bandLo:     .byte 0, <bandRun, <bandRun, <bandStep, <bandSolved, <bandFailed, <bandLong
             .byte <bandEdit0, <bandEdit1, <bandEdit2, <bandEdit3, <bandEdit4
             .byte <bandBronze, <bandSilver, <bandGold
@@ -2939,6 +2877,196 @@ bandCol:
 #import "gen/music.asm"
 
 #import "gen/texts.asm"
+
+
+// =====================================================================
+//  the joystick in port 2 ($dc00, the keyboard's rows: it only gives a
+//  false key when a key is held as well). Every move becomes a key code
+//  (joyMap, per mode) that goes into keyQ like a real key; left and right
+//  in the editor change the line's instruction (cycleOp). A direction
+//  repeats when it is held; FIRE alone counts when it is let go, so FIRE
+//  with a direction (joyMap's second half) does not also run the program.
+// =====================================================================
+.const J_NEXT = $fe             // joyMap: the next instruction (cycleOp)
+.const J_PREV = $fd             //         the one before
+.const J_DONE = $fc             //         solved: N, else F7
+.const J_NONE = $ff
+
+joyTick: {
+        lda joyFakeN            // (tools/joytest.py: joyFake for joyFakeN frames)
+        beq !+
+        dec joyFakeN
+        lda joyFake
+        jmp have
+!:      lda #$ff
+        sta $dc00
+        lda $dc00
+        eor #$ff
+have:   and #$1f
+        sta joyNow                  // bits: 0 up, 1 down, 2 left, 3 right, 4 fire
+        eor joyOld              // FIRE pressed now: no direction with it yet
+        and joyNow
+        and #$10
+        beq !+
+        lda #0
+        sta joyUsed
+!:      lda joyNow
+        and #$0f
+        beq nodir
+        sta joyDir
+        lda joyOld
+        and #$0f
+        cmp joyDir
+        bne new
+        inc joyCnt              // held: it repeats
+        lda joyCnt
+        cmp #24
+        bcc fire
+        lda #16
+        sta joyCnt
+        bne ev
+new:    lda #0
+        sta joyCnt
+ev:     ldx #0                  // the first direction of joyDir
+!:      lsr joyDir
+        bcs !+
+        inx
+        bne !-
+!:      lda joyNow
+        and #$10
+        beq !+
+        inx                     // with FIRE: the second half
+        inx
+        inx
+        inx
+        lda #1
+        sta joyUsed
+!:      jsr joyKey
+        jmp fire
+nodir:  sta joyCnt
+fire:   lda joyNow                  // FIRE let go now, without a direction: its own key
+        eor #$ff
+        and joyOld
+        and #$10
+        beq out
+        lda joyUsed
+        bne out
+        ldx #8
+        jsr joyKey
+out:    lda joyNow
+        sta joyOld
+        rts
+}
+
+// event X (0-3 up down left right, 4-7 the same with FIRE, 8 FIRE): its key in this mode
+joyKey: {
+        lda mode
+        asl
+        asl
+        asl
+        adc mode                // 9 a mode
+        stx t2
+        adc t2
+        tax
+        lda joyMap,x
+        cmp #J_NONE
+        beq out
+        cmp #J_NEXT
+        beq next
+        cmp #J_PREV
+        beq prev
+        cmp #J_DONE
+        bne key
+        lda rstatus             // solved: the next puzzle; else back to the program
+        cmp #SOLVED
+        beq !+
+        lda #K_F7
+        bne key
+!:      lda #K_N
+key:    jmp pushKey
+next:   lda #1
+        jmp cycleOp
+prev:   lda #$ff
+        jmp cycleOp
+out:    rts
+}
+
+// the instruction of the line at the cursor: the next one (A = 1) or the one before (A = $ff) of this zone;
+// on the empty line after the program a new one (the zone's first, or its last)
+cycleOp: {
+        sta t3
+        lda demo
+        bne out
+        lda cursor
+        cmp progN
+        bcc line
+        lda #0                  // a new line
+        ldx t3
+        bpl !+
+        lda #13
+!:      jsr nextOp
+        jmp insLine
+line:   asl
+        tax
+        stx t2
+        lda prog,x
+        jsr nextOp
+        ldx t2
+        sta prog,x
+        tay
+        lda defArg,y
+        sta prog+1,x
+        lda opSnd,y             // its sound
+        jsr robotNote
+        jmp editDraw
+out:    rts
+}
+
+// A = the zone's next instruction after A in direction t3 (wraps around 1-12)
+nextOp: {
+        sta t1
+loop:   lda t1
+        clc
+        adc t3
+        bne !+
+        lda #12
+!:      cmp #13
+        bcc !+
+        lda #1
+!:      sta t1
+        lda lvZone
+        asl
+        asl
+        asl
+        asl
+        ora t1
+        tay
+        lda zoneOps,y
+        beq loop
+        lda t1
+        rts
+}
+
+joyOld:     .byte 0
+joyCnt:     .byte 0
+joyUsed:    .byte 0
+joyNow:     .byte 0             // this frame's stick (its own: what a key does may change t0 ...)
+joyDir:     .byte 0
+joyFake:    .byte 0             // the tests' joystick
+joyFakeN:   .byte 0
+// per mode (EDIT RUN FAST STEP DONE CARD TITLE HELP ENDM WSHOP): up, down, left, right; the same with FIRE; FIRE
+joyMap:
+        .byte K_DOWN|SHIFT, K_DOWN, J_PREV, J_NEXT, K_PLUS, K_MINUS, K_DEL, K_RIGHT, K_F1        // EDIT
+        .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_F7              // RUN
+        .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_F7              // FAST
+        .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_F7              // STEP
+        .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_F7, J_NONE, J_DONE              // DONE
+        .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_SPACE           // CARD
+        .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_SPACE           // TITLE
+        .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_SPACE           // HELP
+        .byte J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, J_NONE, K_SPACE           // ENDM
+        .byte K_DOWN|SHIFT, K_DOWN, K_RIGHT|SHIFT, K_RIGHT, J_NONE, J_NONE, J_NONE, J_NONE, K_F1  // WSHOP
+.errorif * - joyMap != 9 * 10, "joyMap: 9 events for each of the 10 modes"
 
 // =====================================================================
 //  around the puzzles: the zone cards, the title, the help, the end
@@ -3786,23 +3914,7 @@ tbHold: .byte 0
 tbLift: .byte 0
 tbRow:  .byte 0
 
-txtZone:    .text "ZONE  "
-txtSpace:   .text "SPACE: TO THE ROOM"
-txtSub:     .text "PROGRAM THE MACHINE, ROOM BY ROOM "
-txtKeys:    .text "F1 PLAY   F3 HOW TO PLAY   F5 WORKSHOP"
-txtTitleName: .text "BYTEWERK                "
-txtHelpName: .text "HOW TO PLAY             "
-txtEndName: .text "IT IS ALIVE             "
 logoCols:   .byte 8+1, 8+7, 8+7, 8+7, 8+7, 8+7, 8+7, 8+1     // the logo's lit edges (multicolour)
-bandCard:   .text "SPACE: ON TO THE ROOM  -  RUN/STOP: THE TITLE  -  "
-            .byte 0
-bandTitle:  .text "BYTEWERK  -  THE MACHINE NEEDS PROGRAMS, AND EVERY LINE YOU WRITE IS A NOTE IN ITS MUSIC  -  "
-            .text "F1 PLAY  F3 HOW TO PLAY  F5 THE WORKSHOP: BUILD YOUR OWN ROOM  -  "
-            .byte 0
-bandHelp:   .text "SPACE: THE NEXT PAGE  -  RUN/STOP: THE TITLE  -  "
-            .byte 0
-bandEnd:    .text "ALL THIRTY ROOMS RUN  -  THE MACHINE PLAYS ITS SYMPHONY, AND YOUR PROGRAMS ARE ITS MELODIES  -  SPACE: THE TITLE  -  "
-            .byte 0
 // =====================================================================
 //  the status strip in the top border: the registers as lamps, the
 //  steps as an energy bar against the par, the medal this run heads for.
@@ -4280,39 +4392,12 @@ wsI:    .byte 0
 wsBlink: .byte 0
 wsDirty: .byte 0
 wsRec:  .fill LV_NAME, 0
-        .text "THE WORKSHOP            "
+        .text WS_NAME
+        .fill 24 - WS_NAME.size(), 32
         .fill LVREC - LV_TASK, 0
 .errorif LV_TASK != LV_NAME + 24, "the workshop's record: the name is 24 characters"
-wsTask1: .text "PUT THE RED CRATES ON THE LIFTS         "
-wsTask2: .text "PUT THE BLUE CRATES ON THE LIFTS        "
-wsTask3: .text "PUT EVERY CRATE ON A LIFT               "
 wsTaskLo: .byte <wsTask1, <wsTask2, <wsTask3
 wsTaskHi: .byte >wsTask1, >wsTask2, >wsTask3
-txtWsKeys:
-        .text "THE WORKSHOP    "
-        .text "                "
-        .text "CRSR   THE CELL "
-        .text "W WALL  L LIFT  "
-        .text "R RED   B BLUE  "
-        .text "SPACE  FLOOR    "
-        .text "1 ROBOT A       "
-        .text "2 ROBOT B       "
-        .text "  AGAIN: IT     "
-        .text "  TURNS RIGHT   "
-        .text "G THE GOAL      "
-        .text "                "
-        .text "F1 PROGRAM AND  "
-        .text "   TEST IT      "
-        .text "N P IN THE ROOM:"
-        .text "   BUILD AGAIN  "
-        .text "STOP THE TITLE  "
-txtWsHead: .text "THE WORKSHOP    "
-bandWs: .text "THE WORKSHOP: BUILD A ROOM OF YOUR OWN, THEN WRITE ITS PROGRAM  -  CRSR MOVES, "
-        .text "SHIFT CRSR GOES BACK  -  G: WHICH CRATES MUST GO ON A LIFT  -  "
-        .text "THE ROOM IS SAVED ON THE DISK WITH YOUR MEDALS  -  "
-        .byte 0
-bandWsNo: .text "NOT YET: NO CRATE OF THE GOAL'S KIND IS OFF A LIFT  -  PRESS G OR PUT ONE IN  -  "
-        .byte 0
 
 // =====================================================================
 //  copper bars in the side borders and the rising lifts (step 8)

@@ -18,7 +18,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vm  # noqa: E402
-from vmtest import C64, Mon, PRG, ROOT, WATCHDOG, c64run, detached, free_port, key_codes, kill_tree, symbols  # noqa: E402
+from vmtest import LSUF, C64, Mon, PRG, ROOT, WATCHDOG, c64run, detached, free_port, key_codes, kill_tree, symbols  # noqa: E402
 
 K_RIGHT, K_DOWN, K_F1, K_F3, K_F5, K_N, K_STOP, SHIFT = 2, 7, 4, 5, 6, 39, 63, 0x80
 K_W, K_L, K_R, K_B, K_G, K_1, K_2, K_SPACE = 9, 42, 17, 28, 26, 56, 59, 60
@@ -39,11 +39,12 @@ def room(ws):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ntsc", action="store_true")
+    ap.add_argument("--nl", action="store_true", help="the Dutch build")
     a = ap.parse_args()
     sym = symbols()
     shots = os.path.join(ROOT, "build", "shot")
     os.makedirs(shots, exist_ok=True)
-    tag = "ntsc" if a.ntsc else "pal"
+    tag = ("ntsc" if a.ntsc else "pal") + LSUF
     port = free_port()
     vice = subprocess.Popen([c64run.VICE, "-default", "-ntsc" if a.ntsc else "-pal", "+sound", "-warp",
                              "-jamaction", "5", "-drive8type", "0",
